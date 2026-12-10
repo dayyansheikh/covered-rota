@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const IDLE_MS = 7000;
+const IDLE_MS = 25000;
 
 /**
- * The 36-second explainer. If a visitor lands and does nothing for a few
+ * The 36-second explainer. If a visitor lands and does nothing for 25
  * seconds, the page fades and the film plays (muted, as browsers require for
  * autoplay). Any click, key or tap before then cancels it; it never plays
  * twice in one visit, and "Watch the film" brings it back on demand.
@@ -71,7 +71,7 @@ export function IntroFilm() {
       <button
         type="button"
         onClick={play}
-        className="fixed bottom-3 left-4 z-20 hidden cursor-pointer items-center gap-1.5 text-sm text-muted underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 sm:inline-flex"
+        className="fixed bottom-3 left-4 z-20 hidden cursor-pointer items-center gap-1.5 text-xs text-muted underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 xl:inline-flex"
       >
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z" fill="currentColor" /></svg>
         Watch the film
