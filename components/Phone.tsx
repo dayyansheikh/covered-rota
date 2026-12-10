@@ -12,7 +12,7 @@ function subscribe(cb: () => void) {
 }
 function snapshot() {
   if (window.innerWidth < 1024) return 100;
-  return Math.round(Math.max(0.5, Math.min(1, (window.innerHeight - 310) / PHONE_H)) * 100);
+  return Math.round(Math.max(0.5, Math.min(1, (window.innerHeight - 360) / PHONE_H)) * 100);
 }
 export function usePhoneScale() {
   return useSyncExternalStore(subscribe, snapshot, () => 100) / 100;
