@@ -43,16 +43,16 @@ export function RotaGrid({ team, staff, shifts, selectedId, flash, busyShift, on
   }, [openId]);
 
   return (
-    <section className="rounded-2xl border border-line bg-white p-4 shadow-[0_1px_2px_rgba(20,21,26,0.04),0_8px_24px_-12px_rgba(20,21,26,0.12)] sm:p-5">
+    <section className="rounded-3xl border border-line bg-white p-4 shadow-[0_20px_40px_-24px_rgba(15,122,82,0.3)] sm:p-6">
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold tracking-tight">Week of {fmtWeekOf(team.week_start)}</h2>
-          <p className="text-sm text-zinc-500">
+          <p className="text-sm text-muted">
             <span className="font-medium text-foreground">{covered} of {shifts.length}</span> shifts covered
           </p>
         </div>
-        <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
-          <span className="live-dot h-2 w-2 rounded-full bg-emerald-500" />
+        <span className="inline-flex items-center gap-2 rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-dark">
+          <span className="live-dot h-2 w-2 rounded-full bg-accent" />
           Live
         </span>
       </header>
@@ -62,12 +62,12 @@ export function RotaGrid({ team, staff, shifts, selectedId, flash, busyShift, on
           {DAY_NAMES.map((d, i) => (
             <div key={d} className="min-w-0">
               <div className="mb-2 flex items-baseline gap-1.5 px-1">
-                <span className="text-xs font-semibold uppercase tracking-wide text-zinc-500">{d}</span>
-                <span className="text-xs text-zinc-400">{fmtDayNumber(team.week_start, i)}</span>
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted">{d}</span>
+                <span className="text-xs text-muted">{fmtDayNumber(team.week_start, i)}</span>
               </div>
               <div className="flex flex-col gap-2">
                 {days[i].length === 0 && (
-                  <div className="rounded-xl border border-dashed border-line px-2 py-4 text-center text-xs text-zinc-400">
+                  <div className="rounded-xl border border-dashed border-line px-2 py-4 text-center text-xs text-muted">
                     No shifts
                   </div>
                 )}
@@ -102,12 +102,10 @@ export function RotaGrid({ team, staff, shifts, selectedId, flash, busyShift, on
                         type="button"
                         onClick={() => setOpenId(open ? null : s.id)}
                         aria-expanded={open}
-                        className={`w-full rounded-xl border border-l-4 p-2.5 text-left transition hover:shadow-md active:scale-[0.98] ${isFlash ? "flash" : ""} ${mine ? "ring-2 ring-offset-1" : ""}`}
+                        className={`w-full rounded-xl border border-l-4 bg-white p-2.5 text-left transition hover:shadow-md active:scale-[0.98] ${isFlash ? "flash" : ""} ${mine ? "ring-2 ring-accent ring-offset-1" : ""}`}
                         style={{
-                          background: tint(person.colour, mine ? 0.2 : 0.1),
-                          borderColor: tint(person.colour, 0.35),
+                          borderColor: tint(person.colour, 0.3),
                           borderLeftColor: person.colour,
-                          ["--tw-ring-color" as string]: person.colour,
                         }}
                       >
                         <div className="text-xs font-semibold tabular-nums">{fmtRange(s.starts_at, s.ends_at)}</div>
@@ -150,7 +148,7 @@ export function RotaGrid({ team, staff, shifts, selectedId, flash, busyShift, on
           ))}
         </div>
       </div>
-      <p className="mt-3 text-xs text-zinc-500">
+      <p className="mt-3 text-xs text-muted">
         Tap a shift to hand it back. Open shifts go straight to the group chat.
       </p>
     </section>

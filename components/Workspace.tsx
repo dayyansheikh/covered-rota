@@ -6,7 +6,10 @@ import { useTeamData } from "@/lib/useTeamData";
 import { supabase } from "@/lib/supabase";
 import { RotaGrid } from "./RotaGrid";
 import { PhoneChat } from "./PhoneChat";
-import { Activity, CalendarPanel } from "./CalendarPanel";
+import { Activity, SubscribeCard, WeekTotal } from "./CalendarPanel";
+import { WeekCalendar } from "./WeekCalendar";
+import { Reveal } from "./Reveal";
+import { firstName } from "@/lib/format";
 import { RefreshIcon } from "./icons";
 
 export interface ResetHandle {
@@ -74,31 +77,62 @@ export function Workspace({ teamId, registerRefetch }: { teamId: string; registe
   }
 
   return (
-    <div className="space-y-6">
-      {(error || rpcErr) && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
-          <span>{rpcErr ?? error}</span>
-          <button type="button" onClick={() => { setRpcErr(null); void refetch(); }} className="font-semibold underline">Retry</button>
+    <>
+      <section id="demo" className="scroll-mt-16 py-16 sm:py-24">
+        <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
+          <Reveal>
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Try it. You are Noah.</h2>
+            <p className="mt-3 text-lg text-muted">Reply in the chat. Watch the rota change.</p>
+          </Reveal>
+          <div className="mt-10 space-y-6">
+            {(error || rpcErr) && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
+                <span>{rpcErr ?? error}</span>
+                <button type="button" onClick={() => { setRpcErr(null); void refetch(); }} className="font-semibold underline">Retry</button>
+              </div>
+            )}
+            <div className="grid items-start gap-8 lg:grid-cols-[3fr_2fr]">
+              <RotaGrid team={team} staff={staff} shifts={shifts} selectedId={selectedId} flash={flash} busyShift={busyShift} onClaim={claim} onRelease={release} />
+              <PhoneChat
+                team={team}
+                staff={staff}
+                shifts={shifts}
+                messages={messages}
+                selectedId={selectedId}
+                onSelect={setPicked}
+                channel={channel}
+                onChannel={(c) => setChan({ staffId: selectedId, channel: c })}
+                onAfterRpc={refetch}
+              />
+            </div>
+          </div>
         </div>
-      )}
-      <div id="demo" className="grid scroll-mt-4 items-start gap-6 lg:grid-cols-[3fr_2fr]">
-        <RotaGrid team={team} staff={staff} shifts={shifts} selectedId={selectedId} flash={flash} busyShift={busyShift} onClaim={claim} onRelease={release} />
-        <PhoneChat
-          team={team}
-          staff={staff}
-          shifts={shifts}
-          messages={messages}
-          selectedId={selectedId}
-          onSelect={setPicked}
-          channel={channel}
-          onChannel={(c) => setChan({ staffId: selectedId, channel: c })}
-          onAfterRpc={refetch}
-        />
-      </div>
-      <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
-        <CalendarPanel person={person} shifts={shifts} />
-        <Activity messages={messages} staff={staff} />
-      </div>
-    </div>
+      </section>
+
+      <section className="bg-wash py-16 sm:py-24">
+        <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
+          <Reveal>
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">{firstName(person.name)}&apos;s calendar, always current</h2>
+            <WeekTotal person={person} shifts={shifts} />
+          </Reveal>
+          <div className="mt-10 grid items-start gap-8 lg:grid-cols-[2fr_1fr]">
+            <WeekCalendar team={team} staff={staff} shifts={shifts} person={person} />
+            <SubscribeCard person={person} />
+          </div>
+        </div>
+      </section>
+
+      <section className="py-16 sm:py-24">
+        <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
+          <Reveal>
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">What Covered sent</h2>
+            <p className="mt-3 mb-8 text-lg text-muted">Every change goes out automatically.</p>
+          </Reveal>
+          <div className="max-w-2xl pl-4">
+            <Activity messages={messages} staff={staff} />
+          </div>
+        </div>
+      </section>
+    </>
   );
 }

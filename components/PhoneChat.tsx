@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Channel, Message, Shift, Staff, Team } from "@/lib/types";
 import { parseAvailability } from "@/lib/parseAvailability";
+import { classifyReply } from "@/lib/intent";
 import { supabase } from "@/lib/supabase";
-import { firstName, fmtRange, fmtLongDay, fmtTime } from "@/lib/format";
+import { dayIndex, firstName, fmtRange, fmtLongDay, fmtTime } from "@/lib/format";
 import { BotIcon, LockIcon, MicIcon, SendIcon } from "./icons";
 
 const CHANNELS: { id: Channel; label: string }[] = [
@@ -14,7 +15,8 @@ const CHANNELS: { id: Channel; label: string }[] = [
   { id: "sms", label: "Text" },
 ];
 
-const QUICK = ["I can do Sunday evening", "Friday daytime and Sat from 6", "Any day except Monday"];
+const QUICK_OPEN = ["Yes, I'll take it", "When is it?", "I can do half"];
+const QUICK_BASE = ["I can do Sunday evening", "Friday daytime and Sat from 6"];
 
 interface Theme {
   wall: string;
@@ -29,7 +31,7 @@ interface Theme {
 const THEMES: Record<Channel, Theme> = {
   whatsapp: {
     wall: "#e9e0d2",
-    headBg: "#0f5c4a",
+    headBg: "#0f7a52",
     headFg: "#fff",
     mine: "bg-[#d9fdd3] text-zinc-900",
     theirs: "bg-white text-zinc-900",
@@ -65,14 +67,9 @@ const THEMES: Record<Channel, Theme> = {
   },
 };
 
-function isClaimPhrase(text: string): boolean {
-  const t = text
-    .toLowerCase()
-    .replace(/['’]/g, "")
-    .replace(/[^a-z\s]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return /^(yes )?(ill |i will )?take (it|that|that one)( please)?$/.test(t) || /^(yes )?mine$/.test(t) || t === "yes mine";
+function rpcMessage(e: unknown, fallback: string): string {
+  if (e && typeof e === "object" && "message" in e && typeof (e as { message: unknown }).message === "string") return (e as { message: string }).message;
+  return fallback;
 }
 
 interface SpeechResultEvent {
@@ -116,6 +113,7 @@ export function PhoneChat({ team, staff, shifts, messages, selectedId, onSelect,
   const recRef = useRef<Recogniser | null>(null);
   const transcript = useRef("");
   const theme = THEMES[channel];
+  const sendRef = useRef<(raw: string, voice?: boolean) => Promise<void>>(async () => {});
 
   const thread = messages
     .filter((m) => {
@@ -141,15 +139,35 @@ export function PhoneChat({ team, staff, shifts, messages, selectedId, onSelect,
     setPending(voice ? `Voice note: "${text}"` : text);
     setInput("");
     try {
-      if (isClaimPhrase(text) && openShifts.length) {
-        const first = [...openShifts].sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
-        const { error } = await supabase.rpc("claim_shift", { p_shift: first.id, p_staff: me.id, p_channel: channel });
+      const parsedText = parseAvailability(text);
+      const open = shifts.filter((x) => x.status === "open").sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+      const latestMsg = [...messages].reverse().find((m) => m.kind === "open_shift" && m.shift_id && shiftById.get(m.shift_id)?.status === "open");
+      const latestShift = latestMsg?.shift_id ? shiftById.get(latestMsg.shift_id) : undefined;
+      const fallback = latestShift ?? open[0];
+      const intent = classifyReply(text, {
+        hasOpenShift: open.length > 0,
+        days: [...new Set(parsedText.slots.map((x) => x.day))],
+      });
+      const body = voice ? `Voice note: "${text}"` : text;
+      if (intent.type === "claim") {
+        const target = (intent.day !== undefined ? open.find((x) => dayIndex(x.starts_at, team.week_start) === intent.day) : undefined) ?? fallback;
+        const { error } = await supabase.rpc("claim_shift", { p_shift: target.id, p_staff: me.id, p_channel: channel });
+        if (error) throw error;
+      } else if (intent.type === "claim_half") {
+        const { error } = await supabase.rpc("claim_half", { p_shift: fallback.id, p_staff: me.id, p_second: intent.second, p_body: body, p_channel: channel });
+        if (error) throw error;
+      } else if (intent.type === "question") {
+        const { error } = await supabase.rpc("ask_shift", { p_shift: fallback.id, p_staff: me.id, p_body: body, p_channel: channel });
         if (error) throw error;
       } else {
+        if (parsedText.slots.length === 0) {
+          setErr("I couldn't find any days in that. Try: Mon and Tue evenings, Friday from 5.");
+          return;
+        }
         const { error } = await supabase.rpc("submit_availability", {
           p_staff: me.id,
-          p_slots: parseAvailability(text).slots,
-          p_body: voice ? `Voice note: "${text}"` : text,
+          p_slots: parsedText.slots,
+          p_body: body,
           p_channel: channel,
         });
         if (error) throw error;
@@ -157,12 +175,17 @@ export function PhoneChat({ team, staff, shifts, messages, selectedId, onSelect,
       await new Promise((r) => setTimeout(r, 350));
       await onAfterRpc();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Couldn't send that. Try again.");
+      setErr(rpcMessage(e, "Couldn't send that. Try again."));
+      try { await onAfterRpc(); } catch {}
     } finally {
       setPending(null);
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    sendRef.current = send;
+  });
 
   async function takeShift(shiftId: string) {
     if (!me || busy) return;
@@ -173,7 +196,22 @@ export function PhoneChat({ team, staff, shifts, messages, selectedId, onSelect,
       if (error) throw error;
       await onAfterRpc();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Couldn't claim that shift.");
+      setErr(rpcMessage(e, "Couldn't claim that shift."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function takeHalf(shiftId: string) {
+    if (!me || busy) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const { error } = await supabase.rpc("claim_half", { p_shift: shiftId, p_staff: me.id, p_second: false, p_body: "I can do the first half", p_channel: channel });
+      if (error) throw error;
+      await onAfterRpc();
+    } catch (e) {
+      setErr(rpcMessage(e, "Couldn't claim that half."));
     } finally {
       setBusy(false);
     }
@@ -206,7 +244,7 @@ export function PhoneChat({ team, staff, shifts, messages, selectedId, onSelect,
     rec.onend = () => {
       setRecording(false);
       const t = transcript.current.trim();
-      if (t) void send(t, true);
+      if (t) void sendRef.current(t, true);
     };
     recRef.current = rec;
     setRecording(true);
@@ -268,7 +306,7 @@ export function PhoneChat({ team, staff, shifts, messages, selectedId, onSelect,
               return (
                 <div key={m.id} className={`bubble-in flex flex-col ${align}`}>
                   {!mineMsg && (
-                    <div className="mb-0.5 flex items-center gap-1 px-1 text-[10px] font-semibold" style={{ color: isBot ? "#0f5c4a" : sender?.colour }}>
+                    <div className="mb-0.5 flex items-center gap-1 px-1 text-[10px] font-semibold" style={{ color: isBot ? "#0f7a52" : sender?.colour }}>
                       {isBot ? (
                         <>
                           <span className="inline-flex items-center gap-0.5 rounded bg-brand-soft px-1 py-px text-brand"><BotIcon /> Covered</span>
@@ -288,14 +326,24 @@ export function PhoneChat({ team, staff, shifts, messages, selectedId, onSelect,
                         <div className="font-semibold">{shift.area}, {fmtLongDay(shift.starts_at)}</div>
                         <div className="mb-2 tabular-nums text-zinc-600">{fmtRange(shift.starts_at, shift.ends_at)}</div>
                         {shift.status === "open" ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void takeShift(shift.id)}
-                            className="w-full rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-dark active:scale-[0.97] disabled:opacity-50"
-                          >
-                            I&apos;ll take it
-                          </button>
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void takeShift(shift.id)}
+                              className="flex-1 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-dark active:scale-[0.97] disabled:opacity-50"
+                            >
+                              I&apos;ll take it
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void takeHalf(shift.id)}
+                              className="rounded-lg border border-brand/40 bg-white px-2.5 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand-soft active:scale-[0.97] disabled:opacity-50"
+                            >
+                              Half
+                            </button>
+                          </div>
                         ) : (
                           <div className="rounded-lg bg-zinc-100 px-3 py-1.5 text-center text-xs font-semibold text-zinc-600">
                             Taken by {nameOf(shift.staff_id) ? firstName(nameOf(shift.staff_id)!.name) : "someone"}
@@ -378,7 +426,7 @@ export function PhoneChat({ team, staff, shifts, messages, selectedId, onSelect,
               )}
             </form>
             <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto">
-              {QUICK.map((q) => (
+              {[...(openShifts.length ? QUICK_OPEN : []), ...QUICK_BASE].map((q) => (
                 <button
                   key={q}
                   type="button"
