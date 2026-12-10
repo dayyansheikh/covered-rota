@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Covered · availability in, rota out",
   description:
-    "Ask for availability once. Covered builds the rota, fills the gaps and keeps everyone's calendar up to date.",
+    "Ask for availability once. Covered builds the rota, fills the gaps and keeps every calendar up to date.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

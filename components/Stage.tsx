@@ -5,6 +5,7 @@ import type { Staff } from "@/lib/types";
 import type { Proposal } from "@/lib/useTeamData";
 import { supabase } from "@/lib/supabase";
 import { routePrivate } from "@/lib/routeReply";
+import { parseAvailability } from "@/lib/parseAvailability";
 import { dayIndex, fmtLongDay, fmtRange, fmtWeekOf, firstName } from "@/lib/format";
 import type { Bubble, MailItem, XMessage, XShift } from "./stage-types";
 import { WhatsApp } from "./WhatsApp";
@@ -17,8 +18,9 @@ export type Mode = "example" | "live";
 const noop = () => {};
 
 export function Stage({
-  weekStart, staff, shifts, messages, proposals, personId, links, httpsUrl, refetch, mode, setMode,
+  teamId, weekStart, staff, shifts, messages, proposals, personId, links, httpsUrl, refetch, mode, setMode,
 }: {
+  teamId: string;
   weekStart: string;
   staff: Staff[];
   shifts: XShift[];
@@ -72,13 +74,32 @@ export function Stage({
     return [{ id: "seed-im", mine: false, sender: "Covered", body: `Hi ${firstName(me.name)}, what is your availability for the week of ${fmtWeekOf(weekStart)}? Reply with days and times.`, at: new Date().toISOString() }];
   }, [chat, me.name, weekStart]);
 
+  const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const offered = useMemo(() => {
+    const wk = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "long" });
+    return shifts
+      .filter((s) => s.status === "offered" && s.offered_to === personId)
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+      .map((s) => {
+        const name = wk.format(new Date(s.starts_at));
+        return { id: s.id, name, day: Math.max(0, dayNames.indexOf(name)) };
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shifts, personId]);
   const offer = useMemo(() => {
-    const sh = shifts.find((s) => s.status === "offered" && s.offered_to === personId);
-    if (!sh) return null;
+    if (!offered.length) return null;
     const offers = privateMsgs.filter((m) => m.kind === "offer");
-    const m = [...offers].reverse().find((x) => x.shift_id === sh.id) ?? offers[offers.length - 1];
-    return m ? { id: m.id, shiftId: sh.id } : null;
-  }, [shifts, privateMsgs, personId]);
+    const m = offers[offers.length - 1];
+    if (!m) return null;
+    const options = offered.length === 1
+      ? [{ label: "Yes", days: [offered[0].day] }, { label: "No", days: [] as number[] }]
+      : [...offered.map((o) => ({ label: o.name, days: [o.day] })), { label: offered.length === 2 ? "Both" : "All", days: offered.map((o) => o.day) }];
+    return { id: m.id, single: offered.length === 1 ? offered[0].id : null, options };
+  }, [offered, privateMsgs]);
+  const subscribeMsgId = useMemo(() => {
+    const m = [...privateMsgs].reverse().find((x) => x.direction === "out" && x.kind === "change_notice" && /subscribed/i.test(x.body));
+    return m?.id ?? null;
+  }, [privateMsgs]);
 
   const mail: MailItem[] = useMemo(() => {
     const mineRows = shifts
@@ -101,12 +122,9 @@ export function Stage({
   // ---------- live flow ----------
   async function startLive() {
     setMode("live");
-    setSheet(true);
     setHint(null);
-    if (!shifts.some((s) => s.status === "offered" && s.offered_to === personId)) {
-      await supabase.rpc("reset_demo");
-      await refetch();
-    }
+    await supabase.rpc("start_demo_offer", { p_team: teamId });
+    await refetch();
   }
   function backToExample() {
     setMode("example");
@@ -126,17 +144,37 @@ export function Stage({
     return () => window.removeEventListener("wheel", onWheel);
   }, [mode]);
 
-  async function answer(yes: boolean) {
-    if (!offer) return;
+  async function answerDays(days: number[], body: string) {
     setHint(null);
     setBusy(true);
-    const { error } = await supabase.rpc("respond_offer", { p_shift: offer.shiftId, p_staff: personId, p_yes: yes, p_body: yes ? "Yes" : "No", p_channel: "whatsapp" });
+    const { error } = await supabase.rpc("answer_offers", { p_staff: personId, p_days: days, p_body: body, p_channel: "whatsapp" });
+    if (error) setHint(error.message);
+    await refetch();
+    setBusy(false);
+  }
+  async function answerSingle(yes: boolean) {
+    if (!offer?.single) return;
+    setHint(null);
+    setBusy(true);
+    const { error } = await supabase.rpc("respond_offer", { p_shift: offer.single, p_staff: personId, p_yes: yes, p_body: yes ? "Yes" : "No", p_channel: "whatsapp" });
     if (error) setHint(error.message);
     await refetch();
     setBusy(false);
   }
   async function sendChat(text: string) {
     setHint(null);
+    if (offered.length) {
+      let days: number[] = [];
+      if (/\b(both|all|either|yes|yeah|yep|sure|ok|okay)\b/i.test(text)) days = offered.map((o) => o.day);
+      else if (/^\s*(no|nope|nah|neither|none|can'?t)\b/i.test(text)) days = [];
+      else {
+        const set = new Set<number>(parseAvailability(text).slots.map((x) => x.day));
+        dayNames.forEach((n, i) => { if (new RegExp(`\\b${n.slice(0, 3)}(${n.slice(3)})?\\b`, "i").test(text)) set.add(i); });
+        days = [...set];
+        if (!days.length) return setHint("Reply Monday, Tuesday or both.");
+      }
+      return void answerDays(days, text);
+    }
     const action = routePrivate(text, personId, shifts, proposals);
     if ("hint" in action) return setHint(action.hint);
     setBusy(true);
@@ -165,10 +203,24 @@ export function Stage({
           <div className={ro}><Phone caption="Email" statusBg="#0f6cbd" light><Mail items={mail} links={links} initial={me.name[0]} /></Phone></div>
         </div>
 
+        <div className={`${slot} relative z-[5] flex ${live ? "order-last " : ""}${live ? "px-4 lg:px-8" : "px-0 lg:px-9"}`}>
+          {live ? (
+            <Phone caption="" statusBg="#f6f6f6">
+              <WhatsApp contact title="Covered" subtitle="online" msgs={chat} draft="" setDraft={noop} onSend={(t) => void sendChat(t)} hint={hint} inputRef={liveInput} quote={null} setQuote={noop} readOnly={false} busy={busy} typing={busy} focusReq={0} actions={offer ? { id: offer.id, options: offer.options.map((o) => o.label), onPick: (i) => (offer.single ? void answerSingle(i === 0) : void answerDays(offer.options[i].days, offer.options[i].label)) } : null} link={subscribeMsgId ? { id: subscribeMsgId, label: "Subscribe to my calendar", onClick: () => setSheet(true) } : null} />
+            </Phone>
+          ) : (
+            <div className={ro}>
+              <Phone caption="WhatsApp" statusBg="#f6f6f6">
+                <WhatsApp title="The Anchor staff" subtitle={memberNames} msgs={wa} draft="" setDraft={noop} onSend={noop} hint={null} inputRef={waInput} quote={null} setQuote={noop} readOnly busy={false} focusReq={0} />
+              </Phone>
+            </div>
+          )}
+        </div>
+
         <div className={`${slot} relative z-[5] flex ${live ? "px-4 lg:px-8" : "px-0 lg:px-9"}`}>
           {live ? (
             <Phone caption="" statusBg="#f6f6f6">
-              <WhatsApp contact title="Covered" subtitle="online" msgs={chat} draft="" setDraft={noop} onSend={(t) => void sendChat(t)} hint={hint} inputRef={liveInput} quote={null} setQuote={noop} readOnly={false} busy={busy} typing={busy} focusReq={0} actions={offer ? { id: offer.id, onAnswer: (y) => void answer(y) } : null} />
+              <WhatsApp contact title="Covered" subtitle="online" msgs={chat} draft="" setDraft={noop} onSend={(t) => void sendChat(t)} hint={hint} inputRef={liveInput} quote={null} setQuote={noop} readOnly={false} busy={busy} typing={busy} focusReq={0} actions={offer ? { id: offer.id, options: offer.options.map((o) => o.label), onPick: (i) => (offer.single ? void answerSingle(i === 0) : void answerDays(offer.options[i].days, offer.options[i].label)) } : null} link={subscribeMsgId ? { id: subscribeMsgId, label: "Subscribe to my calendar", onClick: () => setSheet(true) } : null} />
             </Phone>
           ) : (
             <div className={ro}>
@@ -193,19 +245,23 @@ export function Stage({
                 <div className="fixed inset-0 z-30 flex items-center justify-center bg-white/70 backdrop-blur-[2px] lg:absolute">
                   <div role="dialog" aria-label="Subscribe to this calendar" className="bubble-in w-[min(340px,90vw)] rounded-2xl bg-white p-6 text-center shadow-[0_12px_40px_rgba(0,0,0,.16)] ring-1 ring-black/5">
                     <h2 className="text-xl font-semibold text-foreground">Subscribe to this calendar</h2>
-                    <p className="mt-1 text-sm text-muted">It updates itself whenever the rota changes.</p>
+                    <p className="mt-1 text-sm text-muted">It updates itself whenever the rota changes. Tip: set your calendar&apos;s auto-refresh to every 5 minutes to see changes quickly.</p>
                     <div className="mt-5 flex flex-col gap-2.5">
                       {([["Apple Calendar", links?.apple], ["Google Calendar", links?.google], ["Outlook", links?.outlook]] as const).map(([n, u]) => (
                         <button key={n} type="button" onClick={() => choose(u)} className="cursor-pointer rounded-xl border border-black/10 py-3 text-[16px] font-medium text-foreground transition hover:bg-black/[0.04]">{n}</button>
                       ))}
                     </div>
-                    <a role="button" tabIndex={0} onClick={() => choose()} onKeyDown={(e) => e.key === "Enter" && choose()} className="mt-4 inline-block cursor-pointer text-sm text-muted underline-offset-4 hover:text-foreground hover:underline">Not now</a>
+                    <a role="button" tabIndex={0} onClick={() => choose()} onKeyDown={(e) => e.key === "Enter" && choose()} className="mt-4 inline-block cursor-pointer text-sm text-muted underline-offset-4 hover:text-foreground hover:underline">Close</a>
                   </div>
                 </div>
               )}
             </>
           )}
         </div>
+        <div className={`${slot} hidden lg:flex ${hideSide("translate-x-[120px]")}`} aria-hidden={live}>
+          <div className={ro}><Phone caption="Text" statusBg="#f6f6f6"><Messages msgs={im} draft="" setDraft={noop} onSend={noop} hint={null} inputRef={imInput} typing={false} readOnly /></Phone></div>
+        </div>
+
       </div>
 
       <div className={`flex shrink-0 items-center justify-center overflow-hidden transition-all duration-500 ${live ? "h-0 opacity-0" : "h-[72px] opacity-100"}`}>

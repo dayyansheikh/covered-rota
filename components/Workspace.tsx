@@ -47,5 +47,5 @@ export function Workspace({ teamId, registerRefetch, mode, setMode }: { teamId: 
       }
     : null;
 
-  return <Stage weekStart={team.week_start} staff={staff} shifts={shifts} messages={messages} proposals={proposals} personId={person.id} links={links} httpsUrl={https} refetch={refetch} mode={mode} setMode={setMode} />;
+  return <Stage teamId={teamId} weekStart={team.week_start} staff={staff} shifts={shifts} messages={messages} proposals={proposals} personId={person.id} links={links} httpsUrl={https} refetch={refetch} mode={mode} setMode={setMode} />;
 }

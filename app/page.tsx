@@ -8,6 +8,23 @@ import { AuthModal } from "@/components/AuthModal";
 import { Logo } from "@/components/Logo";
 import type { Mode } from "@/components/Stage";
 
+let anonAttempt: Promise<boolean> | null = null;
+function ensureAnonymous(): Promise<boolean> {
+  if (!anonAttempt) {
+    anonAttempt = (async () => {
+      try {
+        const { data: sess } = await supabase.auth.getSession();
+        if (sess.session) return true;
+        const { data, error } = await supabase.auth.signInAnonymously();
+        return !error && !!data?.session;
+      } catch {
+        return false;
+      }
+    })();
+  }
+  return anonAttempt;
+}
+
 export default function Home() {
   const { user, ready } = useAuth();
   const [teamId, setTeamId] = useState<string | null>(null);
@@ -25,6 +42,11 @@ export default function Home() {
     let active = true;
     (async () => {
       setTeamErr(null);
+      if (!userId) {
+        const signedIn = await ensureAnonymous();
+        if (!active) return;
+        if (signedIn) return; // auth state change re-runs this effect with the new user
+      }
       if (userId) {
         let { data, error } = await supabase.rpc("create_my_team", { p_name: "My team" });
         if (error && active) ({ data, error } = await supabase.rpc("create_my_team", { p_name: "My team" }));
@@ -53,7 +75,7 @@ export default function Home() {
   return (
     <div className="relative flex min-h-dvh flex-col overflow-x-clip lg:h-dvh lg:overflow-hidden">
       <div className="absolute right-5 top-4 z-10 flex gap-3">
-        {user ? (
+        {user && !user.is_anonymous ? (
           <>
             <span className="max-w-[200px] truncate text-sm text-muted">{user.email}</span>
             <a role="button" tabIndex={0} className={link} onClick={() => void supabase.auth.signOut()}>Sign out</a>

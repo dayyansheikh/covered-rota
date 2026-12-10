@@ -45,7 +45,7 @@ function layout(evs: Omit<Ev, "col" | "cols">[]): Ev[] {
 export function AppleCalendar({ shifts, staff, personId, weekStart, links, httpsUrl }: { shifts: XShift[]; staff: Staff[]; personId: string; weekStart: string; links: CalLinks | null; httpsUrl: string }) {
   const [copied, setCopied] = useState(false);
   const [showMine, setShowMine] = useState(true);
-  const [showTeam, setShowTeam] = useState(true);
+  const [showTeam, setShowTeam] = useState(false);
   const mineKey = shifts.filter((s) => s.status === "assigned" && s.staff_id === personId).map((s) => s.id).sort().join(",");
   const [seen, setSeen] = useState<string | null>(null);
   const [fresh, setFresh] = useState<string[]>([]);

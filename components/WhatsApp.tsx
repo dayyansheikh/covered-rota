@@ -91,10 +91,11 @@ function Msg({ b, first, last, onReply, readOnly }: { b: Bubble; first: boolean;
 }
 
 export function WhatsApp({
-  title, subtitle, msgs, draft, setDraft, onSend, hint, hintOk, inputRef, quote, setQuote, readOnly, busy, focusId, focusReq, contact, actions, typing,
+  title, subtitle, msgs, draft, setDraft, onSend, hint, hintOk, inputRef, quote, setQuote, readOnly, busy, focusId, focusReq, contact, actions, link, typing,
 }: {
   contact?: boolean;
-  actions?: { id: string; onAnswer: (yes: boolean) => void } | null;
+  actions?: { id: string; options: string[]; onPick: (i: number) => void } | null;
+  link?: { id: string; label: string; onClick: () => void } | null;
   typing?: boolean;
   title: string;
   subtitle: string;
@@ -157,9 +158,14 @@ export function WhatsApp({
               <Msg b={b} first={!same(p)} last={!same(n)} onReply={setQuote} readOnly={readOnly} />
               {actions?.id === b.id && (
                 <div className="bubble-in ml-9 mt-0.5 flex w-[66%] flex-col gap-px">
-                  {[true, false].map((yes) => (
-                    <button key={String(yes)} type="button" disabled={busy} onClick={() => actions.onAnswer(yes)} className="w-full cursor-pointer bg-white py-2 text-center text-[13.5px] font-medium shadow-[0_1px_0.5px_rgba(11,20,26,.13)] first:rounded-t-[9px] last:rounded-b-[9px] disabled:opacity-60" style={{ color: "#027eb5" }}>{yes ? "Yes" : "No"}</button>
+                  {actions.options.map((label, i) => (
+                    <button key={label} type="button" disabled={busy} onClick={() => actions.onPick(i)} className="w-full cursor-pointer bg-white py-2 text-center text-[13.5px] font-medium shadow-[0_1px_0.5px_rgba(11,20,26,.13)] first:rounded-t-[9px] last:rounded-b-[9px] disabled:opacity-60" style={{ color: "#027eb5" }}>{label}</button>
                   ))}
+                </div>
+              )}
+              {link?.id === b.id && (
+                <div className="bubble-in ml-9 mt-0.5 flex w-[66%] flex-col gap-px">
+                  <button type="button" onClick={link.onClick} className="w-full cursor-pointer rounded-[9px] bg-white py-2 text-center text-[13.5px] font-medium shadow-[0_1px_0.5px_rgba(11,20,26,.13)]" style={{ color: "#027eb5" }}>{link.label}</button>
                 </div>
               )}
             </div>
