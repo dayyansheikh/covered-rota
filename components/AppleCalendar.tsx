@@ -1,25 +1,83 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import type { Staff } from "@/lib/types";
 import type { XShift } from "./stage-types";
 import type { CalLinks } from "./Mail";
-import { DAY_NAMES, dayIndex, fmtDayNumber, fmtRange, fmtTime } from "@/lib/format";
-import { weekDate } from "@/lib/format";
+import { DAY_NAMES, dayIndex, fmtDayNumber, fmtRange, fmtTime, firstName, weekDate } from "@/lib/format";
 
-const START_H = 9;
-const END_H = 24;
-const HOUR = 38;
+const START = 10 * 60;
+const SPAN = 16 * 60;
+const GREEN = "#34c759";
+const BLUE = "#1badf8";
+const GREY = "#8e8e93";
 
 function mins(iso: string) {
   const [h, m] = fmtTime(iso).split(":").map(Number);
   return h * 60 + m;
 }
 
-export function AppleCalendar({ shifts, weekStart, links, httpsUrl }: { shifts: XShift[]; weekStart: string; links: CalLinks | null; httpsUrl: string }) {
+interface Ev { id: string; title: string; time: string; color: string; dashed: boolean; top: number; bottom: number; col: number; cols: number; kind: "mine" | "team" }
+
+function layout(evs: Omit<Ev, "col" | "cols">[]): Ev[] {
+  const sorted = [...evs].sort((a, b) => a.top - b.top);
+  const out: Ev[] = [];
+  let cluster: Ev[] = [];
+  let end = -1;
+  const flush = () => {
+    const n = Math.max(1, ...cluster.map((e) => e.col + 1));
+    cluster.forEach((e) => (e.cols = n));
+    out.push(...cluster);
+    cluster = [];
+  };
+  for (const e of sorted) {
+    if (cluster.length && e.top >= end) flush();
+    const used = cluster.filter((c) => c.bottom > e.top).map((c) => c.col);
+    let col = 0;
+    while (used.includes(col)) col++;
+    cluster.push({ ...e, col, cols: 1 });
+    end = Math.max(end, e.bottom);
+  }
+  flush();
+  return out;
+}
+
+export function AppleCalendar({ shifts, staff, personId, weekStart, links, httpsUrl }: { shifts: XShift[]; staff: Staff[]; personId: string; weekStart: string; links: CalLinks | null; httpsUrl: string }) {
   const [copied, setCopied] = useState(false);
-  const month = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" }).format(weekDate(weekStart, 0));
-  const hours = Array.from({ length: END_H - START_H }, (_, i) => START_H + i);
-  const todayCol = -1;
+  const [showMine, setShowMine] = useState(true);
+  const [showTeam, setShowTeam] = useState(true);
+  const first = weekDate(weekStart, 0);
+  const month = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long" }).format(first);
+  const year = first.getUTCFullYear();
+  const byId = useMemo(() => new Map(staff.map((s) => [s.id, s])), [staff]);
+
+  const cols = useMemo(() => {
+    return DAY_NAMES.map((_, col) => {
+      const evs = shifts
+        .filter((s) => dayIndex(s.starts_at, weekStart) === col)
+        .map((s) => {
+          const assigned = s.status === "assigned" && !!s.staff_id;
+          const mine = assigned && s.staff_id === personId;
+          if (mine && !showMine) return null;
+          if (!mine && !showTeam) return null;
+          const top = Math.max(0, mins(s.starts_at) - START);
+          const dur = (new Date(s.ends_at).getTime() - new Date(s.starts_at).getTime()) / 60000;
+          const bottom = Math.min(SPAN, top + dur);
+          const title = mine ? `${s.area} shift` : assigned ? `${firstName(byId.get(s.staff_id!)?.name ?? "Someone")} · ${s.area}` : `Open · ${s.area}`;
+          return { id: s.id, title, time: fmtRange(s.starts_at, s.ends_at), color: mine ? GREEN : assigned ? BLUE : GREY, dashed: !assigned, top, bottom, kind: mine ? "mine" : "team" } as Omit<Ev, "col" | "cols">;
+        })
+        .filter((e): e is Omit<Ev, "col" | "cols"> => !!e);
+      return layout(evs);
+    });
+  }, [shifts, weekStart, personId, showMine, showTeam, byId]);
+
+  // mini month
+  const y = first.getUTCFullYear();
+  const mo = first.getUTCMonth();
+  const lead = (new Date(Date.UTC(y, mo, 1)).getUTCDay() + 6) % 7;
+  const dim = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+  const wk0 = first.getUTCDate();
+  const miniCells = [...Array(lead).fill(0), ...Array.from({ length: dim }, (_, i) => i + 1)];
 
   async function copy() {
     try {
@@ -31,66 +89,86 @@ export function AppleCalendar({ shifts, weekStart, links, httpsUrl }: { shifts: 
     }
   }
   const lk = "underline-offset-4 hover:underline";
+  const hours = Array.from({ length: 16 }, (_, i) => (10 + i) % 24);
 
   return (
-    <div className="mx-auto w-full max-w-[920px]">
-      <div className="overflow-hidden rounded-[14px] bg-white shadow-2xl ring-1 ring-black/10" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" }}>
-        <div className="flex items-center gap-4 border-b border-[#e5e5e5] bg-[#f6f6f6] px-4 py-2.5">
+    <div className="mx-auto flex h-full w-full max-w-[1100px] flex-col px-4 pb-2 pt-2 sm:px-6">
+      <div className="flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-xl bg-white shadow-2xl ring-1 ring-black/10" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" }}>
+        <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center bg-[#f6f6f6] px-3 py-2">
           <span className="flex gap-2"><i className="h-3 w-3 rounded-full bg-[#ff5f57]" /><i className="h-3 w-3 rounded-full bg-[#febc2e]" /><i className="h-3 w-3 rounded-full bg-[#28c840]" /></span>
-          <span className="ml-3 hidden text-[22px] font-light text-[#1d1d1f] sm:inline"><b className="font-semibold">{month.split(" ")[0]}</b> {month.split(" ")[1]}</span>
-          <span className="ml-auto flex overflow-hidden rounded-md border border-[#d1d1d6] text-[12px]">
-            {["Day", "Week", "Month"].map((v) => (
+          <span className="flex overflow-hidden rounded-md border border-[#d1d1d6] text-[12px]">
+            {["Day", "Week", "Month", "Year"].map((v) => (
               <span key={v} className={`px-3 py-0.5 ${v === "Week" ? "bg-[#d1d1d6] font-medium text-black" : "bg-white text-[#3c3c43]"}`}>{v}</span>
             ))}
           </span>
+          <span className="flex justify-end text-[#8e8e93]"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="10" cy="10" r="6" /><path d="M15 15l6 6" /></svg></span>
         </div>
-        <div className="flex">
-          <aside className="hidden w-[170px] shrink-0 border-r border-[#e5e5e5] bg-[#f6f6f6] p-3 text-[12px] text-[#1d1d1f] sm:block">
-            <p className="mb-1 text-[11px] font-semibold text-[#8e8e93]">On My Mac</p>
-            {[["Covered shifts", "#3ECF8E", true], ["Home", "#ff9500", false], ["Birthdays", "#8e8e93", false]].map(([n, c, on]) => (
-              <p key={n as string} className="flex items-center gap-2 py-1">
-                <span className="flex h-3 w-3 items-center justify-center rounded-[3px] border" style={{ borderColor: c as string, background: on ? (c as string) : "transparent" }}>
+        <div className="flex shrink-0 items-center justify-between border-b border-[#e5e5e5] bg-white px-4 py-1.5">
+          <span className="text-[24px] font-light text-[#1d1d1f]"><b className="font-semibold">{month}</b> {year}</span>
+          <span className="flex items-center gap-3 text-[13px] text-[#3c3c43]"><span>‹</span><span className="rounded-md border border-[#d1d1d6] px-2.5 py-0.5">Today</span><span>›</span></span>
+        </div>
+        <div className="flex min-h-0 flex-1">
+          <aside className="hidden w-[170px] shrink-0 flex-col border-r border-[#e5e5e5] bg-[#f5f5f5] p-3 text-[12px] text-[#1d1d1f] md:flex">
+            <p className="mb-1 text-[11px] font-semibold text-[#8e8e93]">iCloud</p>
+            {([["My shifts", GREEN, showMine, () => setShowMine((v) => !v)], ["Team rota", BLUE, showTeam, () => setShowTeam((v) => !v)], ["Home", "#ff9500", false, undefined]] as const).map(([n, c, on, fn]) => (
+              <a key={n} role="button" tabIndex={0} onClick={fn} onKeyDown={(e) => e.key === "Enter" && fn?.()} className="flex cursor-pointer items-center gap-2 py-1">
+                <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border" style={{ borderColor: c, background: on ? c : "transparent" }}>
                   {on && <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="5"><path d="M5 12l5 5 9-10" /></svg>}
                 </span>
                 {n}
-              </p>
+              </a>
             ))}
-          </aside>
-          <div className="min-w-0 flex-1 overflow-x-auto">
-            <div className="min-w-[520px]">
-              <div className="grid border-b border-[#e5e5e5]" style={{ gridTemplateColumns: "44px repeat(7, 1fr)" }}>
-                <span />
-                {DAY_NAMES.map((d, i) => (
-                  <p key={d} className="border-l border-[#eee] py-1.5 text-center text-[12px] text-[#3c3c43]">
-                    {d} <span className={i === todayCol ? "font-semibold text-[#ff3b30]" : "font-medium"}>{fmtDayNumber(weekStart, i)}</span>
-                  </p>
+            <div className="mt-auto hidden pt-3 lg:block">
+              <p className="mb-1 text-center text-[11px] font-semibold">{month} {year}</p>
+              <div className="grid grid-cols-7 text-center text-[9.5px] leading-[18px] text-[#3c3c43]">
+                {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <span key={i} className="text-[#8e8e93]">{d}</span>)}
+                {miniCells.map((d, i) => (
+                  <span key={i} className={d >= wk0 && d < wk0 + 7 ? "bg-[#e0e0e3] first:rounded-l" : ""}>{d || ""}</span>
                 ))}
               </div>
-              <div className="relative grid" style={{ gridTemplateColumns: "44px repeat(7, 1fr)", height: hours.length * HOUR }}>
+            </div>
+          </aside>
+          <div className="flex min-w-0 flex-1 flex-col overflow-x-auto">
+            <div className="flex min-w-[560px] min-h-0 flex-1 flex-col">
+              <div className="grid shrink-0 border-b border-[#e5e5e5]" style={{ gridTemplateColumns: "48px repeat(7, 1fr)" }}>
+                <span />
+                {DAY_NAMES.map((d, i) => (
+                  <p key={d} className="border-l border-[#eee] py-1 text-center text-[11px] text-[#3c3c43]">{d} <span className="text-[18px] font-light text-[#1d1d1f]">{fmtDayNumber(weekStart, i)}</span></p>
+                ))}
+              </div>
+              <div className="grid h-5 shrink-0 border-b border-[#e5e5e5]" style={{ gridTemplateColumns: "48px repeat(7, 1fr)" }}>
+                <span className="pr-1.5 text-right text-[9.5px] leading-5 text-[#8e8e93]">all-day</span>
+                {DAY_NAMES.map((d) => <span key={d} className="border-l border-[#eee]" />)}
+              </div>
+              <div className="grid min-h-0 flex-1" style={{ gridTemplateColumns: "48px repeat(7, 1fr)" }}>
                 <div className="relative">
-                  {hours.map((h) => (
-                    <span key={h} className="absolute right-1.5 -translate-y-1/2 text-[10px] text-[#8e8e93]" style={{ top: (h - START_H) * HOUR + 2 }}>
-                      {h === START_H ? "" : `${String(h).padStart(2, "0")}:00`}
-                    </span>
+                  {hours.map((h, i) => (
+                    <span key={i} className="absolute right-1.5 -translate-y-1/2 text-[9.5px] text-[#8e8e93]" style={{ top: `${(i / 16) * 100}%`, display: i === 0 ? "none" : undefined }}>{String(h).padStart(2, "0")}:00</span>
                   ))}
                 </div>
-                {DAY_NAMES.map((d, col) => (
-                  <div key={d} className="relative border-l border-[#eee]">
-                    {hours.map((h) => (
-                      <div key={h} className="absolute inset-x-0 border-t border-[#eee]" style={{ top: (h - START_H) * HOUR }} />
+                {cols.map((evs, col) => (
+                  <div key={col} className="relative border-l border-[#eee]">
+                    {hours.map((_, i) => <div key={i} className="absolute inset-x-0 border-t border-[#eee]" style={{ top: `${(i / 16) * 100}%` }} />)}
+                    {evs.map((e) => (
+                      <div
+                        key={e.id}
+                        className="absolute overflow-hidden rounded-[5px] border-l-[3px] px-1 py-0.5"
+                        style={{
+                          top: `${(e.top / SPAN) * 100}%`,
+                          height: `calc(${((e.bottom - e.top) / SPAN) * 100}% - 1px)`,
+                          left: `calc(${(e.col / e.cols) * 100}% + 1px)`,
+                          width: `calc(${100 / e.cols}% - 2px)`,
+                          background: e.dashed ? "transparent" : `${e.color}2e`,
+                          borderLeftColor: e.color,
+                          outline: e.dashed ? `1px dashed ${GREY}` : undefined,
+                          outlineOffset: -1,
+                          color: e.dashed ? "#636366" : e.kind === "mine" ? "#1e7a34" : "#0a76a8",
+                        }}
+                      >
+                        <p className="truncate text-[11px] font-bold leading-tight">{e.title}</p>
+                        <p className="truncate text-[10px] leading-tight opacity-70">{e.time}</p>
+                      </div>
                     ))}
-                    {shifts
-                      .filter((s) => dayIndex(s.starts_at, weekStart) === col)
-                      .map((s) => {
-                        const top = Math.max(0, (mins(s.starts_at) - START_H * 60) / 60) * HOUR;
-                        const bottom = Math.min(hours.length * HOUR, top + ((new Date(s.ends_at).getTime() - new Date(s.starts_at).getTime()) / 3600000) * HOUR);
-                        return (
-                          <div key={s.id} className="absolute inset-x-0.5 overflow-hidden rounded-[5px] border-l-[3px] border-[#1f9d63] bg-[#3ECF8E]/25 px-1.5 py-1 text-[#0b4f33]" style={{ top, height: bottom - top - 1 }}>
-                            <p className="text-[11px] font-semibold leading-tight">{s.area}</p>
-                            <p className="text-[10px] leading-tight">{fmtRange(s.starts_at, s.ends_at)}</p>
-                          </div>
-                        );
-                      })}
                   </div>
                 ))}
               </div>
@@ -98,7 +176,7 @@ export function AppleCalendar({ shifts, weekStart, links, httpsUrl }: { shifts: 
           </div>
         </div>
       </div>
-      <p className="mt-5 text-center text-[15px] text-muted">
+      <p className="mt-2 shrink-0 text-center text-[14px] text-muted">
         Subscribe once. It updates itself.{" "}
         {links ? (
           <span className="text-foreground">

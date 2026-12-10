@@ -60,8 +60,10 @@ export function routeGroup(
   const t = text.trim();
   const days = [...new Set(parseAvailability(t).slots.map((s) => s.day))];
   const open = (id: string | null) => (id ? shifts.find((s) => s.id === id && s.status === "open") : undefined);
-  let target = open(replyShiftId);
-  if (!target) {
+  // A reply to a specific broadcast always means that shift, even if it has gone:
+  // the database then answers "that one has just gone" instead of claiming another.
+  let target = replyShiftId ? shifts.find((s) => s.id === replyShiftId) : undefined;
+  if (!replyShiftId) {
     const latest = [...messages].reverse().find((m) => m.kind === "open_shift" && !m.private && open(m.shift_id));
     target = open(latest?.shift_id ?? null);
   }

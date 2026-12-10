@@ -37,11 +37,12 @@ export function Manager({ teamId, shifts, staff, weekStart, refetch }: { teamId:
   }
 
   return (
-    <section id="manager" className="mx-auto max-w-[1100px] px-4 pb-32 pt-24 sm:px-6">
-      <h2 className="text-3xl font-bold tracking-tight">For the manager</h2>
-      <p className="mt-2 text-muted">Drag nothing. Tap a shift, pick a person, save. Only the people affected are told.</p>
+    <section id="manager" className="mx-auto flex h-full w-full max-w-[1100px] flex-col px-4 pb-4 pt-2 sm:px-6">
+      <h2 className="text-xl font-bold tracking-tight">For the manager</h2>
+      <p className="mt-1 text-sm text-muted">Tap a shift, pick a person, save. Only the people affected are told.</p>
+      <p className="text-xs text-muted">Sign in for a private copy of this team.</p>
       {err && <p role="alert" className="mt-4 text-sm text-red-600">{err}</p>}
-      <div className="mt-8 overflow-x-auto">
+      <div className="mt-4 min-h-0 flex-1 overflow-auto">
         <div className="grid min-w-[860px] grid-cols-7 gap-2">
           {DAY_NAMES.map((d, i) => (
             <div key={d}>
@@ -83,7 +84,7 @@ export function Manager({ teamId, shifts, staff, weekStart, refetch }: { teamId:
           <div className="mx-auto flex max-w-[1100px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
             <p className="text-sm">{changes.length} change{changes.length === 1 ? "" : "s"} · {affected.size} {affected.size === 1 ? "person" : "people"} will be notified</p>
             <div className="flex items-center gap-4">
-              <a role="button" tabIndex={0} onClick={() => setStaged({})} onKeyDown={(e) => e.key === "Enter" && setStaged({})} className="cursor-pointer text-sm text-muted hover:underline">Discard</a>
+              <a role="button" tabIndex={0} onClick={() => { setStaged({}); setErr(null); }} onKeyDown={(e) => { if (e.key === "Enter") { setStaged({}); setErr(null); } }} className="cursor-pointer text-sm text-muted hover:underline">Discard</a>
               <button type="button" disabled={saving} onClick={() => void save()} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-black transition hover:brightness-95 disabled:opacity-50">
                 {saving ? "Saving..." : "Save and notify"}
               </button>

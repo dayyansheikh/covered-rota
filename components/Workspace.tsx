@@ -14,7 +14,7 @@ function useOrigin() {
   return useSyncExternalStore(noopSub, () => window.location.origin, () => "");
 }
 
-export function Workspace({ teamId, isPrivate, registerRefetch }: { teamId: string; isPrivate: boolean; registerRefetch: (fn: () => Promise<void>) => void }) {
+export function Workspace({ teamId, isPrivate, registerRefetch, tab }: { teamId: string; isPrivate: boolean; registerRefetch: (fn: () => Promise<void>) => void; tab: "demo" | "calendar" | "manager" }) {
   const { data, error, refetch } = useTeamData(teamId);
   const origin = useOrigin();
   const [picked, setPicked] = useState<string | null>(null);
@@ -64,14 +64,19 @@ export function Workspace({ teamId, isPrivate, registerRefetch }: { teamId: stri
     setResetting(false);
   }
 
+  const pane = (k: string) => (tab === k ? "min-h-0 flex-1" : "hidden");
   return (
     <>
       {resetErr && <p role="alert" className="text-center text-sm text-red-600">{resetErr}</p>}
-      <Stage teamId={team.id} weekStart={team.week_start} staff={staff} shifts={shifts} messages={messages} proposals={proposals} personId={personId} setPersonId={setPicked} links={links} refetch={refetch} isPrivate={isPrivate} onReset={() => void reset()} resetting={resetting} />
-      <section className="mx-auto mt-24 px-4 sm:px-6">
-        <AppleCalendar shifts={shifts.filter((s) => s.staff_id === personId)} weekStart={team.week_start} links={links} httpsUrl={https} />
-      </section>
-      <Manager key={team.id} teamId={team.id} shifts={shifts} staff={staff} weekStart={team.week_start} refetch={refetch} />
+      <div className={pane("demo")}>
+        <Stage teamId={team.id} weekStart={team.week_start} staff={staff} shifts={shifts} messages={messages} proposals={proposals} personId={personId} setPersonId={setPicked} links={links} refetch={refetch} isPrivate={isPrivate} onReset={reset} resetting={resetting} />
+      </div>
+      <div className={pane("calendar")}>
+        <AppleCalendar shifts={shifts} staff={staff} personId={personId} weekStart={team.week_start} links={links} httpsUrl={https} />
+      </div>
+      <div className={pane("manager")}>
+        <Manager key={team.id} teamId={team.id} shifts={shifts} staff={staff} weekStart={team.week_start} refetch={refetch} />
+      </div>
     </>
   );
 }

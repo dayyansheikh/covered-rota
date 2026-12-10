@@ -28,15 +28,17 @@ export function useTeamData(teamId: string | null) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alive = useRef(true);
   const loadRef = useRef<() => Promise<void>>(async () => {});
+  const seq = useRef(0);
 
   const load = useCallback(async (): Promise<void> => {
     if (!teamId) return;
+    const my = ++seq.current;
     try {
       const [t, s, sh, m, a, pr] = await Promise.all([
         supabase.from("teams").select("*").eq("id", teamId).single(),
         supabase.from("staff").select("*").eq("team_id", teamId).order("name"),
         supabase.from("shifts").select("*").eq("team_id", teamId).order("starts_at"),
-        supabase.from("messages").select("*").eq("team_id", teamId).order("created_at"),
+        supabase.from("messages").select("*").eq("team_id", teamId).order("created_at", { ascending: false }).limit(500),
         supabase.from("availability").select("*").eq("team_id", teamId),
         supabase.from("proposals").select("*").eq("team_id", teamId),
       ]);
@@ -51,7 +53,8 @@ export function useTeamData(teamId: string | null) {
         return;
       }
       const shifts = (sh.data ?? []) as Shift[];
-      if (!alive.current) return;
+      // A slower, older request must never overwrite newer data.
+      if (!alive.current || my !== seq.current) return;
 
       const sig = new Map(
         shifts.map((x) => [x.id, `${x.staff_id}|${x.status}|${x.updated_at}`]),
@@ -72,7 +75,7 @@ export function useTeamData(teamId: string | null) {
         team,
         staff,
         shifts,
-        messages: (m.data ?? []) as Message[],
+        messages: ((m.data ?? []) as Message[]).slice().reverse(),
         availability: (a.data ?? []) as Availability[],
         proposals: (pr.error ? [] : (pr.data ?? [])) as Proposal[],
       });
