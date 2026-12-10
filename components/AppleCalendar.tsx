@@ -42,8 +42,7 @@ function layout(evs: Omit<Ev, "col" | "cols">[]): Ev[] {
   return out;
 }
 
-export function AppleCalendar({ shifts, staff, personId, weekStart, links, httpsUrl }: { shifts: XShift[]; staff: Staff[]; personId: string; weekStart: string; links: CalLinks | null; httpsUrl: string }) {
-  const [copied, setCopied] = useState(false);
+export function AppleCalendar({ shifts, staff, personId, weekStart }: { shifts: XShift[]; staff: Staff[]; personId: string; weekStart: string; links: CalLinks | null; httpsUrl: string }) {
   const [showMine, setShowMine] = useState(true);
   const [showTeam, setShowTeam] = useState(false);
   const mineKey = shifts.filter((s) => s.status === "assigned" && s.staff_id === personId).map((s) => s.id).sort().join(",");
@@ -95,16 +94,6 @@ export function AppleCalendar({ shifts, staff, personId, weekStart, links, https
   const wk0 = first.getUTCDate();
   const miniCells = [...Array(lead).fill(0), ...Array.from({ length: dim }, (_, i) => i + 1)];
 
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(httpsUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      window.prompt("Copy your calendar link", httpsUrl);
-    }
-  }
-  const lk = "underline-offset-4 hover:underline";
   const hours = Array.from({ length: 16 }, (_, i) => (10 + i) % 24);
 
   return (
@@ -193,13 +182,6 @@ export function AppleCalendar({ shifts, staff, personId, weekStart, links, https
           </div>
         </div>
       </div>
-      <p className="mt-2 shrink-0 text-center text-[14px] text-muted">
-        {links ? (
-          <span className="text-foreground">
-            <a className={lk} href={links.apple}>Apple Calendar</a> · <a className={lk} href={links.google} target="_blank" rel="noreferrer">Google Calendar</a> · <a className={lk} href={links.outlook} target="_blank" rel="noreferrer">Outlook</a> · <a className={`${lk} cursor-pointer`} onClick={() => void copy()}>{copied ? "Copied" : "Copy link"}</a>
-          </span>
-        ) : null}
-      </p>
     </div>
   );
 }

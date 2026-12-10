@@ -73,7 +73,8 @@ export default function Home() {
   const link = "cursor-pointer text-sm text-muted underline-offset-4 hover:text-foreground hover:underline";
 
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-x-clip lg:h-dvh lg:overflow-hidden">
+    <div className="relative overflow-x-clip lg:h-[200dvh]">
+    <div className="relative flex min-h-dvh flex-col lg:sticky lg:top-0 lg:h-dvh lg:overflow-hidden">
       <div className="absolute right-5 top-4 z-10 flex gap-3">
         {user && !user.is_anonymous ? (
           <>
@@ -105,6 +106,7 @@ export default function Home() {
       </footer>
 
       {showAuth && <AuthModal onClose={() => setShowAuth(false)} />}
+    </div>
     </div>
   );
 }

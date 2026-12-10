@@ -35,7 +35,8 @@ export function Stage({
 }) {
   const me = staff.find((s) => s.id === personId)!;
   const byId = useMemo(() => new Map(staff.map((s) => [s.id, s])), [staff]);
-  const [sheet, setSheet] = useState(false);
+  const [pulse, setPulse] = useState(false);
+  const [vh, setVh] = useState(900);
   const [hint, setHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const waInput = useRef<HTMLInputElement>(null);
@@ -120,29 +121,46 @@ export function Stage({
   void dayIndex;
 
   // ---------- live flow ----------
-  async function startLive() {
+  const liveRef = useRef(false);
+  async function enterLive() {
+    if (liveRef.current) return;
+    liveRef.current = true;
     setMode("live");
     setHint(null);
     await supabase.rpc("start_demo_offer", { p_team: teamId });
     await refetch();
   }
-  function backToExample() {
+  function leaveLive() {
+    liveRef.current = false;
     setMode("example");
-    setSheet(false);
+    setPulse(false);
     setHint(null);
   }
-  const startRef = useRef(startLive);
+  const enterRef = useRef(enterLive);
+  const leaveRef = useRef(leaveLive);
   useEffect(() => {
-    startRef.current = startLive;
+    enterRef.current = enterLive;
+    leaveRef.current = leaveLive;
   });
   useEffect(() => {
-    if (mode !== "example") return;
-    const onWheel = (e: WheelEvent) => {
-      if (e.deltaY > 30) void startRef.current();
+    const onScroll = () => {
+      const y = window.scrollY;
+      const h = window.innerHeight;
+      if (y > h * 0.35) void enterRef.current();
+      else if (y < h * 0.15) leaveRef.current();
     };
-    window.addEventListener("wheel", onWheel, { passive: true });
-    return () => window.removeEventListener("wheel", onWheel);
-  }, [mode]);
+    const onResize = () => setVh(window.innerHeight);
+    onResize();
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
+  const startLive = () => window.scrollTo({ top: window.innerHeight, behavior: "smooth" });
+  const backToExample = () => window.scrollTo({ top: 0, behavior: "smooth" });
 
   async function answerDays(days: number[], body: string) {
     setHint(null);
@@ -183,10 +201,13 @@ export function Stage({
     await refetch();
     setBusy(false);
   }
-  function choose(url?: string) {
-    if (url) window.open(url, "_blank", "noopener");
-    setSheet(false);
+  function pulseBox() {
+    setPulse(false);
+    requestAnimationFrame(() => setPulse(true));
+    setTimeout(() => setPulse(false), 1300);
   }
+  const ph = (h: number) => Math.max(0.5, Math.min(1, (h - 310) / 620));
+  const phoneZoom = live ? ph(vh - 70) / ph(vh) : 1;
 
   const memberNames = ["Covered", ...staff.slice(0, 4).map((s) => firstName(s.name))].join(", ") + ", ...";
   const slot = "shrink-0 transition-all duration-500 ease-in-out";
@@ -205,9 +226,9 @@ export function Stage({
 
         <div className={`${slot} relative z-[5] flex ${live ? "order-last " : ""}${live ? "px-4 lg:px-8" : "px-0 lg:px-9"}`}>
           {live ? (
-            <Phone caption="" statusBg="#f6f6f6">
-              <WhatsApp contact title="Covered" subtitle="online" msgs={chat} draft="" setDraft={noop} onSend={(t) => void sendChat(t)} hint={hint} inputRef={liveInput} quote={null} setQuote={noop} readOnly={false} busy={busy} typing={busy} focusReq={0} actions={offer ? { id: offer.id, options: offer.options.map((o) => o.label), onPick: (i) => (offer.single ? void answerSingle(i === 0) : void answerDays(offer.options[i].days, offer.options[i].label)) } : null} link={subscribeMsgId ? { id: subscribeMsgId, label: "Subscribe to my calendar", onClick: () => setSheet(true) } : null} />
-            </Phone>
+            <div style={{ zoom: phoneZoom }}><Phone caption="" statusBg="#f6f6f6">
+              <WhatsApp contact title="Covered" subtitle="online" msgs={chat} draft="" setDraft={noop} onSend={(t) => void sendChat(t)} hint={hint} inputRef={liveInput} quote={null} setQuote={noop} readOnly={false} busy={busy} typing={busy} focusReq={0} actions={offer ? { id: offer.id, options: offer.options.map((o) => o.label), onPick: (i) => (offer.single ? void answerSingle(i === 0) : void answerDays(offer.options[i].days, offer.options[i].label)) } : null} link={subscribeMsgId ? { id: subscribeMsgId, label: "Subscribe to my calendar", onClick: pulseBox } : null} />
+            </Phone></div>
           ) : (
             <div className={ro}>
               <Phone caption="WhatsApp" statusBg="#f6f6f6">
@@ -217,19 +238,6 @@ export function Stage({
           )}
         </div>
 
-        <div className={`${slot} relative z-[5] flex ${live ? "px-4 lg:px-8" : "px-0 lg:px-9"}`}>
-          {live ? (
-            <Phone caption="" statusBg="#f6f6f6">
-              <WhatsApp contact title="Covered" subtitle="online" msgs={chat} draft="" setDraft={noop} onSend={(t) => void sendChat(t)} hint={hint} inputRef={liveInput} quote={null} setQuote={noop} readOnly={false} busy={busy} typing={busy} focusReq={0} actions={offer ? { id: offer.id, options: offer.options.map((o) => o.label), onPick: (i) => (offer.single ? void answerSingle(i === 0) : void answerDays(offer.options[i].days, offer.options[i].label)) } : null} link={subscribeMsgId ? { id: subscribeMsgId, label: "Subscribe to my calendar", onClick: () => setSheet(true) } : null} />
-            </Phone>
-          ) : (
-            <div className={ro}>
-              <Phone caption="WhatsApp" statusBg="#f6f6f6">
-                <WhatsApp title="The Anchor staff" subtitle={memberNames} msgs={wa} draft="" setDraft={noop} onSend={noop} hint={null} inputRef={waInput} quote={null} setQuote={noop} readOnly busy={false} focusReq={0} />
-              </Phone>
-            </div>
-          )}
-        </div>
 
         <div className={`${slot} hidden lg:flex ${hideSide("translate-x-[120px]")}`} aria-hidden={live}>
           <div className={ro}><Phone caption="Text" statusBg="#f6f6f6"><Messages msgs={im} draft="" setDraft={noop} onSend={noop} hint={null} inputRef={imInput} typing={false} readOnly /></Phone></div>
@@ -241,31 +249,32 @@ export function Stage({
               <div className="h-full overflow-x-auto lg:overflow-visible lg:pr-0">
                 <AppleCalendar shifts={shifts} staff={staff} personId={personId} weekStart={weekStart} links={links} httpsUrl={httpsUrl} />
               </div>
-              {sheet && (
-                <div className="fixed inset-0 z-30 flex items-center justify-center bg-white/70 backdrop-blur-[2px] lg:absolute">
-                  <div role="dialog" aria-label="Subscribe to this calendar" className="bubble-in w-[min(340px,90vw)] rounded-2xl bg-white p-6 text-center shadow-[0_12px_40px_rgba(0,0,0,.16)] ring-1 ring-black/5">
-                    <h2 className="text-xl font-semibold text-foreground">Subscribe to this calendar</h2>
-                    <p className="mt-1 text-sm text-muted">It updates itself whenever the rota changes. Tip: set your calendar&apos;s auto-refresh to every 5 minutes to see changes quickly.</p>
-                    <div className="mt-5 flex flex-col gap-2.5">
-                      {([["Apple Calendar", links?.apple], ["Google Calendar", links?.google], ["Outlook", links?.outlook]] as const).map(([n, u]) => (
-                        <button key={n} type="button" onClick={() => choose(u)} className="cursor-pointer rounded-xl border border-black/10 py-3 text-[16px] font-medium text-foreground transition hover:bg-black/[0.04]">{n}</button>
-                      ))}
-                    </div>
-                    <a role="button" tabIndex={0} onClick={() => choose()} onKeyDown={(e) => e.key === "Enter" && choose()} className="mt-4 inline-block cursor-pointer text-sm text-muted underline-offset-4 hover:text-foreground hover:underline">Close</a>
-                  </div>
-                </div>
-              )}
             </>
           )}
-        </div>
-        <div className={`${slot} hidden lg:flex ${hideSide("translate-x-[120px]")}`} aria-hidden={live}>
-          <div className={ro}><Phone caption="Text" statusBg="#f6f6f6"><Messages msgs={im} draft="" setDraft={noop} onSend={noop} hint={null} inputRef={imInput} typing={false} readOnly /></Phone></div>
         </div>
 
       </div>
 
-      <div className={`flex shrink-0 items-center justify-center overflow-hidden transition-all duration-500 ${live ? "h-0 opacity-0" : "h-[72px] opacity-100"}`}>
-        <button type="button" tabIndex={live ? -1 : 0} onClick={() => void startLive()} className="cursor-pointer rounded-full bg-accent px-7 py-2.5 text-[15px] font-semibold text-black transition hover:brightness-95">Try it live</button>
+      <div className="relative h-[72px] shrink-0">
+        <div className={`absolute inset-0 flex flex-col items-center justify-center transition-opacity duration-500 ${live ? "pointer-events-none opacity-0" : "opacity-100"}`}>
+          <button type="button" tabIndex={live ? -1 : 0} onClick={startLive} className="cursor-pointer rounded-full bg-accent px-7 py-2.5 text-[15px] font-semibold text-black transition hover:brightness-95">Try it live</button>
+          <span className="mt-1 flex items-center gap-1 text-[11px] text-muted" aria-hidden="true">Scroll <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg></span>
+        </div>
+        {live && (
+          <div className="absolute inset-x-0 bottom-3 flex justify-center px-2">
+            <div className={`flex w-full max-w-[720px] items-center justify-between gap-4 rounded-[14px] border border-black/10 bg-white px-4 py-2.5 shadow-[0_4px_16px_rgba(0,0,0,.08)] ${pulse ? "ring-pulse" : ""}`}>
+              <p className="text-[13px] leading-snug text-muted">Subscribe to this calendar and set auto-refresh to 5 minutes to see updates live.</p>
+              <div className="flex shrink-0 items-center gap-2 text-[13px] text-foreground">
+                {([["Apple Calendar", links?.apple, false], ["Google Calendar", links?.google, true], ["Outlook", links?.outlook, true]] as const).map(([n, u, ext], i) => (
+                  <span key={n} className="flex items-center gap-2">
+                    {i > 0 && <span className="text-muted">·</span>}
+                    <a href={u} {...(ext ? { target: "_blank", rel: "noreferrer" } : {})} className="underline-offset-4 hover:underline">{n}</a>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );
