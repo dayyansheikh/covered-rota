@@ -36,6 +36,7 @@ export function Stage({
   const me = staff.find((s) => s.id === personId)!;
   const byId = useMemo(() => new Map(staff.map((s) => [s.id, s])), [staff]);
   const [pulse, setPulse] = useState(false);
+  const [open, setOpen] = useState(false);
   const [vh, setVh] = useState(900);
   const [hint, setHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -146,8 +147,8 @@ export function Stage({
     const onScroll = () => {
       const y = window.scrollY;
       const h = window.innerHeight;
-      if (y > h * 0.35) void enterRef.current();
-      else if (y < h * 0.15) leaveRef.current();
+      if (y > h * 0.2) void enterRef.current();
+      else if (y < h * 0.08) leaveRef.current();
     };
     const onResize = () => setVh(window.innerHeight);
     onResize();
@@ -207,10 +208,10 @@ export function Stage({
     setTimeout(() => setPulse(false), 1300);
   }
   const ph = (h: number) => Math.max(0.5, Math.min(1, (h - 310) / 620));
-  const phoneZoom = live ? ph(vh - 70) / ph(vh) : 1;
+  const phoneZoom = live ? ph(vh - 90) / ph(vh) : 1;
 
   const memberNames = ["Covered", ...staff.slice(0, 4).map((s) => firstName(s.name))].join(", ") + ", ...";
-  const slot = "shrink-0 transition-all duration-500 ease-in-out";
+  const slot = "shrink-0 transition-all duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)]";
   const hideSide = (dir: string) => (live ? `max-w-0 overflow-hidden px-0 opacity-0 pointer-events-none ${dir}` : "max-w-[420px] px-9 opacity-100");
   const ro = "pointer-events-none";
 
@@ -227,7 +228,7 @@ export function Stage({
         <div className={`${slot} relative z-[5] flex ${live ? "order-last " : ""}${live ? "px-4 lg:px-8" : "px-0 lg:px-9"}`}>
           {live ? (
             <div style={{ zoom: phoneZoom }}><Phone caption="" statusBg="#f6f6f6">
-              <WhatsApp contact title="Covered" subtitle="online" msgs={chat} draft="" setDraft={noop} onSend={(t) => void sendChat(t)} hint={hint} inputRef={liveInput} quote={null} setQuote={noop} readOnly={false} busy={busy} typing={busy} focusReq={0} actions={offer ? { id: offer.id, options: offer.options.map((o) => o.label), onPick: (i) => (offer.single ? void answerSingle(i === 0) : void answerDays(offer.options[i].days, offer.options[i].label)) } : null} link={subscribeMsgId ? { id: subscribeMsgId, label: "Subscribe to my calendar", onClick: pulseBox } : null} />
+              <WhatsApp contact title="Covered" subtitle="online" msgs={chat} draft="" setDraft={noop} onSend={(t) => void sendChat(t)} hint={hint} inputRef={liveInput} quote={null} setQuote={noop} readOnly={false} busy={busy} typing={busy} focusReq={0} actions={offer ? { id: offer.id, options: offer.options.map((o) => o.label), onPick: (i) => (offer.single ? void answerSingle(i === 0) : void answerDays(offer.options[i].days, offer.options[i].label)) } : null} link={subscribeMsgId ? { id: subscribeMsgId, label: "Subscribe to my calendar", onClick: () => { pulseBox(); setOpen(true); } } : null} />
             </Phone></div>
           ) : (
             <div className={ro}>
@@ -243,7 +244,7 @@ export function Stage({
           <div className={ro}><Phone caption="Text" statusBg="#f6f6f6"><Messages msgs={im} draft="" setDraft={noop} onSend={noop} hint={null} inputRef={imInput} typing={false} readOnly /></Phone></div>
         </div>
 
-        <div className={`relative min-w-0 grow transition-all duration-500 ease-in-out ${live ? "max-h-[1400px] max-w-[1100px] opacity-100 lg:self-stretch" : "pointer-events-none max-h-0 max-w-0 translate-x-10 overflow-hidden opacity-0"}`}>
+        <div className={`relative min-w-0 grow transition-all duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${live ? "max-h-[1400px] max-w-[1100px] opacity-100 delay-[250ms] lg:self-stretch" : "pointer-events-none max-h-0 max-w-0 translate-x-10 overflow-hidden opacity-0"}`}>
           {live && (
             <>
               <div className="h-full overflow-x-auto lg:overflow-visible lg:pr-0">
@@ -256,22 +257,31 @@ export function Stage({
       </div>
 
       <div className="relative h-[72px] shrink-0">
-        <div className={`absolute inset-0 flex flex-col items-center justify-center transition-opacity duration-500 ${live ? "pointer-events-none opacity-0" : "opacity-100"}`}>
+        <div className={`absolute inset-0 flex flex-col items-center justify-center transition-opacity duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${live ? "pointer-events-none opacity-0" : "opacity-100"}`}>
           <button type="button" tabIndex={live ? -1 : 0} onClick={startLive} className="cursor-pointer rounded-full bg-accent px-7 py-2.5 text-[15px] font-semibold text-black transition hover:brightness-95">Try it live</button>
           <span className="mt-1 flex items-center gap-1 text-[11px] text-muted" aria-hidden="true">Scroll <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg></span>
         </div>
         {live && (
-          <div className="absolute inset-x-0 bottom-3 flex justify-center px-2">
-            <div className={`flex w-full max-w-[720px] items-center justify-between gap-4 rounded-[14px] border border-black/10 bg-white px-4 py-2.5 shadow-[0_4px_16px_rgba(0,0,0,.08)] ${pulse ? "ring-pulse" : ""}`}>
-              <p className="text-[13px] leading-snug text-muted">Subscribe to this calendar and set auto-refresh to 5 minutes to see updates live.</p>
-              <div className="flex shrink-0 items-center gap-2 text-[13px] text-foreground">
-                {([["Apple Calendar", links?.apple, false], ["Google Calendar", links?.google, true], ["Outlook", links?.outlook, true]] as const).map(([n, u, ext], i) => (
-                  <span key={n} className="flex items-center gap-2">
-                    {i > 0 && <span className="text-muted">·</span>}
-                    <a href={u} {...(ext ? { target: "_blank", rel: "noreferrer" } : {})} className="underline-offset-4 hover:underline">{n}</a>
-                  </span>
-                ))}
-              </div>
+          <div className="absolute inset-x-0 bottom-3 z-20 flex justify-center px-2">
+            <div role={open ? undefined : "button"} tabIndex={open ? -1 : 0} onClick={() => !open && setOpen(true)} onKeyDown={(e) => !open && e.key === "Enter" && setOpen(true)} className={`relative w-full max-w-[760px] overflow-hidden rounded-[14px] border border-black/10 bg-white px-4 shadow-[0_12px_40px_rgba(0,0,0,.18)] transition-all duration-500 ${open ? "max-h-[360px] py-4" : "max-h-[60px] cursor-pointer py-2.5"} ${pulse ? "ring-pulse" : ""}`}>
+              {open ? (
+                <div>
+                  <a role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); setOpen(false); }} onKeyDown={(e) => e.key === "Enter" && setOpen(false)} className="absolute right-4 top-3 cursor-pointer text-xs text-muted underline-offset-4 hover:text-foreground hover:underline">Close</a>
+                  <p className="text-[15px] font-bold text-foreground">Subscribe to this calendar</p>
+                  <div className="mt-2 space-y-1 text-[13px] leading-snug text-muted">
+                    <p>1. Pick your calendar app below. It adds one live calendar called Covered shifts.</p>
+                    <p>2. Set its auto-refresh to every 5 minutes.</p>
+                    <p>3. Say yes to a shift in the chat and watch it appear on your phone.</p>
+                  </div>
+                  <div className="mt-3 grid grid-cols-3 gap-2">
+                    {([["Apple Calendar", links?.apple, false], ["Google Calendar", links?.google, true], ["Outlook", links?.outlook, true]] as const).map(([n, u, ext]) => (
+                      <a key={n} href={u} {...(ext ? { target: "_blank", rel: "noreferrer" } : {})} className="rounded-[10px] border border-black/15 px-3 py-2.5 text-center text-[13px] font-medium text-foreground transition hover:bg-black/5">{n}</a>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[13px] leading-snug text-muted">Subscribe to this calendar and set auto-refresh to 5 minutes to see updates live.</p>
+              )}
             </div>
           </div>
         )}
