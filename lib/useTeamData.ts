@@ -4,7 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase";
 import type { Availability, Message, Shift, Staff, Team } from "./types";
 
+export interface Proposal {
+  staff_id: string;
+  team_id: string;
+  slots: unknown;
+}
+
 export interface TeamData {
+  proposals: Proposal[];
   team: Team;
   staff: Staff[];
   shifts: Shift[];
@@ -25,12 +32,13 @@ export function useTeamData(teamId: string | null) {
   const load = useCallback(async (): Promise<void> => {
     if (!teamId) return;
     try {
-      const [t, s, sh, m, a] = await Promise.all([
+      const [t, s, sh, m, a, pr] = await Promise.all([
         supabase.from("teams").select("*").eq("id", teamId).single(),
         supabase.from("staff").select("*").eq("team_id", teamId).order("name"),
         supabase.from("shifts").select("*").eq("team_id", teamId).order("starts_at"),
         supabase.from("messages").select("*").eq("team_id", teamId).order("created_at"),
         supabase.from("availability").select("*").eq("team_id", teamId),
+        supabase.from("proposals").select("*").eq("team_id", teamId),
       ]);
       const failure = t.error || s.error || sh.error || m.error || a.error;
       if (failure) throw new Error(failure.message);
@@ -66,6 +74,7 @@ export function useTeamData(teamId: string | null) {
         shifts,
         messages: (m.data ?? []) as Message[],
         availability: (a.data ?? []) as Availability[],
+        proposals: (pr.error ? [] : (pr.data ?? [])) as Proposal[],
       });
       setError(null);
     } catch (e) {
@@ -98,6 +107,11 @@ export function useTeamData(teamId: string | null) {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "messages", filter: `team_id=eq.${teamId}` },
+        schedule,
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "proposals", filter: `team_id=eq.${teamId}` },
         schedule,
       )
       .subscribe();

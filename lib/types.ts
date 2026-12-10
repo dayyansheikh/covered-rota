@@ -28,7 +28,9 @@ export interface Shift {
   starts_at: string; // ISO, UTC. Display in Europe/London.
   ends_at: string;
   staff_id: string | null;
-  status: "open" | "assigned";
+  status: "open" | "assigned" | "offered";
+  /** Set while status is "offered": the one person asked privately before the group. */
+  offered_to: string | null;
   updated_at: string;
 }
 
@@ -55,6 +57,10 @@ export type MessageKind =
   | "change_notice" // out, to one person, has shift_id: your calendar changed
   | "drop" // in, has shift_id: can't make it
   | "question" // in, has shift_id: "when?"
+  | "confirm_request" // out, private: "I'll put you down for ... Is that right?"
+  | "offer" // out, private, has shift_id: offered to the person on the fewest hours first
+  | "offer_reply" // in, private
+  | "chat" // in, private: a plain yes or no
   | "system"; // out, group
 
 export interface Message {
@@ -66,10 +72,22 @@ export interface Message {
   kind: MessageKind;
   body: string;
   shift_id: string | null;
+  /** true = one-to-one with Covered; false = the group chat. */
+  private: boolean;
   created_at: string;
 }
 
+/** A parsed availability reply waiting for the person to confirm it. */
+export interface Proposal {
+  staff_id: string;
+  team_id: string;
+  slots: AvailabilitySlot[];
+}
+
 /*
+Newer RPCs: propose_availability, confirm_availability, respond_offer, claim_half,
+ask_shift, apply_rota_changes. See supabase/migrations/0002 and 0003.
+
 RPCs (supabase.rpc):
   reset_demo() -> uuid                       put the public sample team back to its start
   create_my_team({ p_name }) -> uuid         signed-in only: a private team seeded from the sample

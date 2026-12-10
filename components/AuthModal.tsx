@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { CloseIcon } from "./icons";
 
 export function AuthModal({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState("");
@@ -29,12 +28,12 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
         <div className="mb-1 flex items-center justify-between">
           <h2 className="text-lg font-semibold tracking-tight">Sign in to Covered</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-zinc-500 transition hover:bg-zinc-100">
-            <CloseIcon />
+            <span aria-hidden>✕</span>
           </button>
         </div>
         <p className="mb-4 text-sm text-zinc-600">Signing in gives you a private copy of the sample team that only you can see.</p>
         {state === "sent" ? (
-          <div className="rounded-xl bg-brand-soft p-4 text-sm font-medium text-brand">Check your inbox for the magic link.</div>
+          <div className="rounded-xl bg-[#f0fbf6] p-4 text-sm font-medium text-brand">Check your inbox for the magic link.</div>
         ) : (
           <form onSubmit={submit} className="space-y-3">
             <input
@@ -47,7 +46,7 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
               className="w-full rounded-xl border border-line px-3.5 py-2.5 text-sm outline-none transition focus:border-brand"
             />
             {err && <p className="text-xs text-red-600">{err}</p>}
-            <button type="submit" disabled={state === "sending" || !email} className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-dark active:scale-[0.98] disabled:opacity-50">
+            <button type="submit" disabled={state === "sending" || !email} className="w-full rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black transition hover:brightness-95 active:scale-[0.98] disabled:opacity-50">
               {state === "sending" ? "Sending..." : "Email me a magic link"}
             </button>
           </form>
