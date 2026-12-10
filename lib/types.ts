@@ -54,6 +54,7 @@ export type MessageKind =
   | "claim" // in, has shift_id: "I'll take it"
   | "change_notice" // out, to one person, has shift_id: your calendar changed
   | "drop" // in, has shift_id: can't make it
+  | "question" // in, has shift_id: "when?"
   | "system"; // out, group
 
 export interface Message {
