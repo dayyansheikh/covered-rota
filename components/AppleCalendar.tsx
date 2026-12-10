@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Staff } from "@/lib/types";
 import type { XShift } from "./stage-types";
 import type { CalLinks } from "./Mail";
@@ -46,6 +46,22 @@ export function AppleCalendar({ shifts, staff, personId, weekStart, links, https
   const [copied, setCopied] = useState(false);
   const [showMine, setShowMine] = useState(true);
   const [showTeam, setShowTeam] = useState(true);
+  const mineKey = shifts.filter((s) => s.status === "assigned" && s.staff_id === personId).map((s) => s.id).sort().join(",");
+  const [seen, setSeen] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<string[]>([]);
+  if (seen !== mineKey) {
+    setSeen(mineKey);
+    if (seen !== null) {
+      const old = new Set(seen.split(","));
+      const added = mineKey.split(",").filter((id) => id && !old.has(id));
+      if (added.length) setFresh(added);
+    }
+  }
+  useEffect(() => {
+    if (!fresh.length) return;
+    const t = setTimeout(() => setFresh([]), 3000);
+    return () => clearTimeout(t);
+  }, [fresh]);
   const first = weekDate(weekStart, 0);
   const month = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long" }).format(first);
   const year = first.getUTCFullYear();
@@ -92,8 +108,9 @@ export function AppleCalendar({ shifts, staff, personId, weekStart, links, https
   const hours = Array.from({ length: 16 }, (_, i) => (10 + i) % 24);
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-[1100px] flex-col px-4 pb-2 pt-2 sm:px-6">
-      <div className="flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-xl bg-white shadow-2xl ring-1 ring-black/10" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" }}>
+    <div className="relative flex h-full w-full flex-col">
+      {fresh.length > 0 && <p role="status" className="bubble-in absolute left-1/2 top-0 z-20 -translate-x-1/2 rounded-full bg-foreground px-4 py-1.5 text-[13px] text-white shadow-lg">Calendar updated</p>}
+      <div className="mt-8 flex min-h-[460px] flex-1 flex-col overflow-hidden rounded-xl bg-white shadow-2xl ring-1 ring-black/10" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" }}>
         <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center bg-[#f6f6f6] px-3 py-2">
           <span className="flex gap-2"><i className="h-3 w-3 rounded-full bg-[#ff5f57]" /><i className="h-3 w-3 rounded-full bg-[#febc2e]" /><i className="h-3 w-3 rounded-full bg-[#28c840]" /></span>
           <span className="flex overflow-hidden rounded-md border border-[#d1d1d6] text-[12px]">
@@ -152,7 +169,7 @@ export function AppleCalendar({ shifts, staff, personId, weekStart, links, https
                     {evs.map((e) => (
                       <div
                         key={e.id}
-                        className="absolute overflow-hidden rounded-[5px] border-l-[3px] px-1 py-0.5"
+                        className={`absolute overflow-hidden rounded-[5px] border-l-[3px] px-1 py-0.5 ${fresh.includes(e.id) ? "ev-pop" : ""}`}
                         style={{
                           top: `${(e.top / SPAN) * 100}%`,
                           height: `calc(${((e.bottom - e.top) / SPAN) * 100}% - 1px)`,
@@ -177,7 +194,6 @@ export function AppleCalendar({ shifts, staff, personId, weekStart, links, https
         </div>
       </div>
       <p className="mt-2 shrink-0 text-center text-[14px] text-muted">
-        Subscribe once. It updates itself.{" "}
         {links ? (
           <span className="text-foreground">
             <a className={lk} href={links.apple}>Apple Calendar</a> · <a className={lk} href={links.google} target="_blank" rel="noreferrer">Google Calendar</a> · <a className={lk} href={links.outlook} target="_blank" rel="noreferrer">Outlook</a> · <a className={`${lk} cursor-pointer`} onClick={() => void copy()}>{copied ? "Copied" : "Copy link"}</a>

@@ -12,7 +12,7 @@ function subscribe(cb: () => void) {
 }
 function snapshot() {
   if (window.innerWidth < 1024) return 100;
-  return Math.round(Math.max(0.5, Math.min(1, (window.innerHeight - 360) / PHONE_H)) * 100);
+  return Math.round(Math.max(0.5, Math.min(1, (window.innerHeight - 310) / PHONE_H)) * 100);
 }
 export function usePhoneScale() {
   return useSyncExternalStore(subscribe, snapshot, () => 100) / 100;
@@ -52,7 +52,7 @@ export function Phone({ caption, statusBg = "#fff", light = false, children, foc
           <div className="flex h-[14px] shrink-0 items-center justify-center bg-inherit"><i className="h-1 w-24 rounded-full bg-black/80" /></div>
         </div>
       </div>
-      <p className="mt-2 text-xs text-muted">{caption}</p>
+      {caption && <p className="mt-2 text-xs text-muted">{caption}</p>}
     </div>
   );
 }

@@ -91,8 +91,11 @@ function Msg({ b, first, last, onReply, readOnly }: { b: Bubble; first: boolean;
 }
 
 export function WhatsApp({
-  title, subtitle, msgs, draft, setDraft, onSend, hint, hintOk, inputRef, quote, setQuote, readOnly, busy, focusId, focusReq,
+  title, subtitle, msgs, draft, setDraft, onSend, hint, hintOk, inputRef, quote, setQuote, readOnly, busy, focusId, focusReq, contact, actions, typing,
 }: {
+  contact?: boolean;
+  actions?: { id: string; onAnswer: (yes: boolean) => void } | null;
+  typing?: boolean;
   title: string;
   subtitle: string;
   msgs: Bubble[];
@@ -131,10 +134,11 @@ export function WhatsApp({
   return (
     <div className="flex min-h-0 flex-1 flex-col" style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif" }}>
       <div className="flex shrink-0 items-center gap-1.5 border-b border-black/10 bg-[#f6f6f6] px-2 pb-2 pt-1" style={{ color: BLUE }}>
-        <span className="flex items-center"><Glyph d={ICON.chevron} size={20} stroke sw={2.6} /><span className="text-[14px]">3</span></span>
+        <span className="flex items-center"><Glyph d={ICON.chevron} size={20} stroke sw={2.6} />{!contact && <span className="text-[14px]">3</span>}</span>
+        {contact ? <CovTick size={32} /> : (
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#dfe5e7] text-[#54656f]">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="8" r="3.2" /><circle cx="17" cy="9" r="2.5" /><path d="M2.5 19c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5zM15.5 14c3 0 6 1.7 6 4.5h-4.5c0-1.8-.6-3.3-1.5-4.5z" /></svg>
-        </span>
+        </span>)}
         <div className="min-w-0 flex-1 text-black">
           <p className="truncate text-[13.5px] font-bold leading-tight">{title}</p>
           <p className="truncate text-[10.5px] leading-tight text-[#667781]">{subtitle}</p>
@@ -144,13 +148,24 @@ export function WhatsApp({
       </div>
       <div ref={scroller} className="no-scrollbar relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#efeae2] pb-2 pt-2" style={{ backgroundImage: PATTERN }}>
         <p className="mx-auto mb-1.5 rounded-md bg-white/90 px-2 py-0.5 text-[10.5px] text-[#54656f] shadow-sm">Today</p>
-        <p className="mx-3 mb-2 rounded-md bg-[#fff5c4] px-2 py-1 text-center text-[10px] leading-snug text-[#54656f]">Messages are simulated in this demo.</p>
         {msgs.map((b, i) => {
           const p = msgs[i - 1];
           const n = msgs[i + 1];
           const same = (o?: Bubble) => !!o && o.mine === b.mine && o.sender === b.sender;
-          return <Msg key={b.id} b={b} first={!same(p)} last={!same(n)} onReply={setQuote} readOnly={readOnly} />;
+          return (
+            <div key={b.id}>
+              <Msg b={b} first={!same(p)} last={!same(n)} onReply={setQuote} readOnly={readOnly} />
+              {actions?.id === b.id && (
+                <div className="bubble-in ml-9 mt-0.5 flex w-[66%] flex-col gap-px">
+                  {[true, false].map((yes) => (
+                    <button key={String(yes)} type="button" disabled={busy} onClick={() => actions.onAnswer(yes)} className="w-full cursor-pointer bg-white py-2 text-center text-[13.5px] font-medium shadow-[0_1px_0.5px_rgba(11,20,26,.13)] first:rounded-t-[9px] last:rounded-b-[9px] disabled:opacity-60" style={{ color: "#027eb5" }}>{yes ? "Yes" : "No"}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
         })}
+        {typing && <p className="bubble-in mx-3 mt-2 w-fit rounded-[9px] bg-white px-3 py-1 text-[13px] text-[#667781] shadow-sm">...</p>}
       </div>
       {hint && <p className={`bg-[#f6f6f6] px-3 pt-1 text-[10.5px] ${hintOk ? "text-[#667781]" : "text-[#b42318]"}`}>{hint}</p>}
       {quote && (

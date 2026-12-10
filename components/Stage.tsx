@@ -1,55 +1,45 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Staff } from "@/lib/types";
 import type { Proposal } from "@/lib/useTeamData";
 import { supabase } from "@/lib/supabase";
-import { routeGroup, routePrivate } from "@/lib/routeReply";
-import { dayIndex, fmtLongDay, fmtRange, fmtWeekOf, firstName, DAY_NAMES } from "@/lib/format";
-import type { Bubble, MailItem, Replay, XMessage, XShift } from "./stage-types";
+import { routePrivate } from "@/lib/routeReply";
+import { dayIndex, fmtLongDay, fmtRange, fmtWeekOf, firstName } from "@/lib/format";
+import type { Bubble, MailItem, XMessage, XShift } from "./stage-types";
 import { WhatsApp } from "./WhatsApp";
 import { Phone } from "./Phone";
 import { Messages } from "./Messages";
 import { Mail, type CalLinks } from "./Mail";
+import { AppleCalendar } from "./AppleCalendar";
 
-type Tab = "mail" | "wa" | "im";
-const EMPTY: Replay = { focus: null, caption: "", wa: [], im: [], mail: [], imDraft: "", typing: false };
+export type Mode = "example" | "live";
+const noop = () => {};
 
 export function Stage({
-  teamId, weekStart, staff, shifts, messages, proposals, personId, setPersonId, links, refetch, isPrivate, onReset, resetting,
+  weekStart, staff, shifts, messages, proposals, personId, links, httpsUrl, refetch, mode, setMode,
 }: {
-  teamId: string;
   weekStart: string;
   staff: Staff[];
   shifts: XShift[];
   messages: XMessage[];
   proposals: Proposal[];
   personId: string;
-  setPersonId: (id: string) => void;
   links: CalLinks | null;
+  httpsUrl: string;
   refetch: () => Promise<void>;
-  isPrivate: boolean;
-  onReset: () => Promise<void>;
-  resetting: boolean;
+  mode: Mode;
+  setMode: (m: Mode) => void;
 }) {
-  void teamId;
   const me = staff.find((s) => s.id === personId)!;
   const byId = useMemo(() => new Map(staff.map((s) => [s.id, s])), [staff]);
-  const [tab, setTab] = useState<Tab>("wa");
-  const [waDraft, setWaDraft] = useState("");
-  const [imDraft, setImDraft] = useState("");
-  const [waHint, setWaHint] = useState<string | null>(null);
-  const [waOk, setWaOk] = useState(false);
-  const [demoReq, setDemoReq] = useState(0);
-  const [helper, setHelper] = useState(false);
-  const [imHint, setImHint] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"wa" | "im" | null>(null);
-  const [quote, setQuote] = useState<Bubble | null>(null);
-  const [replay, setReplay] = useState<Replay | null>(null);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const started = useRef(false);
+  const [sheet, setSheet] = useState(false);
+  const [hint, setHint] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const waInput = useRef<HTMLInputElement>(null);
+  const liveInput = useRef<HTMLInputElement>(null);
   const imInput = useRef<HTMLInputElement>(null);
+  const live = mode === "live";
 
   // ---------- live data -> display ----------
   const wa: Bubble[] = useMemo(() => {
@@ -65,23 +55,36 @@ export function Stage({
           dim = true;
           note = sh.status === "offered" ? "Offered privately first" : sh.staff_id ? `Taken by ${firstName(byId.get(sh.staff_id)?.name ?? "someone")}` : undefined;
         }
-        return { id: m.id, mine: !covered && m.staff_id === personId, sender, body: m.body, at: m.created_at, note, dim, shiftId: m.kind === "open_shift" ? m.shift_id : null };
+        return { id: m.id, mine: !covered && m.staff_id === personId, sender, body: m.body, at: m.created_at, note, dim };
       });
   }, [messages, shifts, byId, personId]);
-  const target = useMemo(() => [...wa].reverse().find((b) => b.shiftId && !b.dim), [wa]);
 
+  const privateMsgs = useMemo(
+    () => messages.filter((m) => m.private === true && m.staff_id === personId).sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    [messages, personId],
+  );
+  const chat: Bubble[] = useMemo(
+    () => privateMsgs.map((m) => ({ id: m.id, mine: m.direction === "in", sender: "Covered", body: m.body, at: m.created_at })),
+    [privateMsgs],
+  );
   const im: Bubble[] = useMemo(() => {
-    const live = messages.filter((m) => m.private && m.staff_id === personId).map((m) => ({ id: m.id, mine: m.direction === "in", sender: "Covered", body: m.body, at: m.created_at }));
-    if (live.length) return live;
+    if (chat.length) return chat;
     return [{ id: "seed-im", mine: false, sender: "Covered", body: `Hi ${firstName(me.name)}, what is your availability for the week of ${fmtWeekOf(weekStart)}? Reply with days and times.`, at: new Date().toISOString() }];
-  }, [messages, personId, me.name, weekStart]);
+  }, [chat, me.name, weekStart]);
+
+  const offer = useMemo(() => {
+    const sh = shifts.find((s) => s.status === "offered" && s.offered_to === personId);
+    if (!sh) return null;
+    const offers = privateMsgs.filter((m) => m.kind === "offer");
+    const m = [...offers].reverse().find((x) => x.shift_id === sh.id) ?? offers[offers.length - 1];
+    return m ? { id: m.id, shiftId: sh.id } : null;
+  }, [shifts, privateMsgs, personId]);
 
   const mail: MailItem[] = useMemo(() => {
     const mineRows = shifts
       .filter((s) => s.staff_id === personId)
-      .map((s) => ({ s, d: dayIndex(s.starts_at, weekStart) }))
-      .sort((a, b) => a.s.starts_at.localeCompare(b.s.starts_at))
-      .map(({ s }) => ({ day: fmtLongDay(s.starts_at), time: fmtRange(s.starts_at, s.ends_at), area: s.area }));
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+      .map((s) => ({ day: fmtLongDay(s.starts_at), time: fmtRange(s.starts_at, s.ends_at), area: s.area }));
     const items: MailItem[] = [];
     messages.forEach((m) => {
       if (m.kind === "rota_published") {
@@ -93,154 +96,120 @@ export function Stage({
     if (!items.length) items.push({ id: "seed-mail", subject: `Your rota for the week of ${fmtWeekOf(weekStart)}`, at: new Date().toISOString(), intro: `Hi ${firstName(me.name)}, here are your shifts for the week.`, rows: mineRows, links: true, fresh: true });
     return items.sort((a, b) => b.at.localeCompare(a.at));
   }, [messages, shifts, personId, weekStart, me.name]);
+  void dayIndex;
 
-  // ---------- replay ----------
-  const stop = useCallback(() => {
-    timers.current.forEach(clearTimeout);
-    timers.current = [];
-    setReplay(null);
-  }, []);
-
-  const play = useCallback(() => {
-    timers.current.forEach(clearTimeout);
-    timers.current = [];
-    const now = () => new Date().toISOString();
-    const first = firstName(me.name);
-    const other = staff.find((s) => s.id !== personId)?.name ?? "Maya Brooks";
-    const mk = (id: string, mine: boolean, sender: string, body: string): Bubble => ({ id, mine, sender, body, at: now() });
-    const patch = (f: (r: Replay) => Replay) => setReplay((r) => (r ? f(r) : r));
-    const at = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, ms));
-    const typed = "Mon to Wed evenings, Friday from 5";
-    setReplay({ ...EMPTY });
-    setTab("wa");
-    at(66, () => patch((r) => ({ ...r, focus: "wa", caption: "Covered asks the group for availability.", wa: [mk("a1", false, "Covered", "Hi all, what is your availability for the week of 14 Dec? Reply with days and times.")] })));
-    at(2112, () => { setTab("im"); patch((r) => ({ ...r, focus: "im", caption: "You reply once, in your own words. Covered checks it back." })); });
-    for (let i = 1; i <= 8; i++) at(2250 + i * 85, () => patch((r) => ({ ...r, imDraft: typed.slice(0, Math.ceil((typed.length * i) / 8)) })));
-    at(3102, () => patch((r) => ({ ...r, imDraft: "", typing: true, im: [mk("i1", true, first, typed)] })));
-    at(3762, () => patch((r) => ({ ...r, typing: false, im: [...r.im, mk("i2", false, "Covered", "I'll put you down for Mon, Tue, Wed 17:00–23:00 and Fri 17:00–23:00. Is that right?")] })));
-    at(4752, () => patch((r) => ({ ...r, imDraft: "yes" })));
-    at(5148, () => patch((r) => ({ ...r, imDraft: "", im: [...r.im, mk("i3", true, first, "yes")] })));
-    at(5676, () => patch((r) => ({ ...r, im: [...r.im, mk("i4", false, "Covered", "Saved. You are down for four shifts.")] })));
-    at(6138, () => { setTab("wa"); patch((r) => ({ ...r, focus: "wa", caption: "The rota goes out. Gaps are shared with the group." })); });
-    at(6336, () => patch((r) => ({ ...r, wa: [...r.wa, mk("a2", false, "Covered", "Rota is out. 17 of 19 covered.")] })));
-    at(6996, () => patch((r) => ({ ...r, wa: [...r.wa, mk("a3", false, "Covered", "Shift going: Floor, Fri 11:00–17:00")] })));
-    at(7920, () => patch((r) => ({ ...r, wa: [...r.wa, mk("a4", false, other, "I can do half")] })));
-    at(8514, () => patch((r) => ({ ...r, wa: [...r.wa, mk("a5", false, "Covered", "Done. Relisted the other half.")] })));
-    at(9372, () => { setTab("mail"); patch((r) => ({ ...r, focus: "mail", caption: "Everyone gets their rota by email, calendar link included.", mail: [{ id: "m1", subject: `Your rota for the week of ${fmtWeekOf(weekStart)}`, at: now(), intro: `Hi ${first}, here are your shifts for the week.`, rows: [{ day: "Mon 14 Dec", time: "17:00–23:00", area: "Bar" }, { day: "Tue 15 Dec", time: "17:00–23:00", area: "Bar" }, { day: "Wed 16 Dec", time: "17:00–23:00", area: "Bar" }, { day: "Fri 18 Dec", time: "17:00–23:00", area: "Bar" }], links: true, fresh: true }] })); });
-    at(11220, () => { setTab("wa"); patch((r) => ({ ...r, focus: null, caption: `Now you try. You are ${first}.` })); });
-    at(12012, () => setReplay(null));
-  }, [me.name, staff, personId, weekStart]);
-
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    timers.current.push(setTimeout(play, 0));
-  }, [play]);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
-
-  const playing = replay !== null;
-  const showWa = playing ? replay.wa : wa;
-  const showIm = playing ? replay.im : im;
-  const showMail = playing ? replay.mail : mail;
-
-  // ---------- sending ----------
-  async function run(which: "wa" | "im", action: ReturnType<typeof routePrivate>) {
-    const setHint = which === "wa" ? setWaHint : setImHint;
+  // ---------- live flow ----------
+  async function startLive() {
+    setMode("live");
+    setSheet(true);
     setHint(null);
-    if (which === "wa") setWaOk(false);
+    if (!shifts.some((s) => s.status === "offered" && s.offered_to === personId)) {
+      await supabase.rpc("reset_demo");
+      await refetch();
+    }
+  }
+  function backToExample() {
+    setMode("example");
+    setSheet(false);
+    setHint(null);
+  }
+  const startRef = useRef(startLive);
+  useEffect(() => {
+    startRef.current = startLive;
+  });
+  useEffect(() => {
+    if (mode !== "example") return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY > 30) void startRef.current();
+    };
+    window.addEventListener("wheel", onWheel, { passive: true });
+    return () => window.removeEventListener("wheel", onWheel);
+  }, [mode]);
+
+  async function answer(yes: boolean) {
+    if (!offer) return;
+    setHint(null);
+    setBusy(true);
+    const { error } = await supabase.rpc("respond_offer", { p_shift: offer.shiftId, p_staff: personId, p_yes: yes, p_body: yes ? "Yes" : "No", p_channel: "whatsapp" });
+    if (error) setHint(error.message);
+    await refetch();
+    setBusy(false);
+  }
+  async function sendChat(text: string) {
+    setHint(null);
+    const action = routePrivate(text, personId, shifts, proposals);
     if ("hint" in action) return setHint(action.hint);
-    setBusy(which);
+    setBusy(true);
     const { error } = await supabase.rpc(action.name, action.args);
     if (error) setHint(error.message);
     await refetch();
-    setBusy(null);
+    setBusy(false);
   }
-  function sendIm(text: string) {
-    setImDraft("");
-    void run("im", routePrivate(text, personId, shifts, proposals));
-  }
-  function sendWa(text: string) {
-    const tgt = quote?.shiftId ?? null;
-    setWaDraft("");
-    setQuote(null);
-    if (/^\s*(no|no thanks|nah)\s*[.!]?\s*$/i.test(text)) {
-      setWaOk(true);
-      setWaHint("No problem. It stays open for someone else.");
-      return;
-    }
-    setWaOk(false);
-    void run("wa", routeGroup(text, personId, shifts, messages, tgt));
+  function choose(url?: string) {
+    if (url) window.open(url, "_blank", "noopener");
+    setSheet(false);
   }
 
-  async function tryDemo() {
-    stop();
-    setHelper(true);
-    setTab("wa");
-    if (!shifts.some((x) => x.status === "open")) await onReset();
-    setDemoReq((n) => n + 1);
-  }
-  function clearUi() {
-    setWaHint(null);
-    setImHint(null);
-    setQuote(null);
-  }
-
-  const scale = (k: Tab) => (replay?.focus ? (replay.focus === k ? "scale-[1.04] opacity-100 z-10" : "scale-100 opacity-60") : "");
-  const show = (k: Tab) => (tab === k ? "flex" : "hidden") + " lg:flex";
   const memberNames = ["Covered", ...staff.slice(0, 4).map((s) => firstName(s.name))].join(", ") + ", ...";
-  void DAY_NAMES;
+  const slot = "shrink-0 transition-all duration-500 ease-in-out";
+  const hideSide = (dir: string) => (live ? `max-w-0 overflow-hidden px-0 opacity-0 pointer-events-none ${dir}` : "max-w-[420px] px-9 opacity-100");
+  const ro = "pointer-events-none";
 
-  const lk = "cursor-pointer underline-offset-4 hover:text-foreground hover:underline";
   return (
-    <section id="demo" className="relative mx-auto flex h-full w-full max-w-[1100px] flex-col px-4 pt-2 sm:px-6" onClickCapture={() => playing && stop()}>
-      <div className="mb-3 flex justify-center gap-4 text-sm lg:hidden">
-        {([["mail", "Email"], ["wa", "WhatsApp"], ["im", "Text"]] as const).map(([k, l]) => (
-          <a key={k} role="button" tabIndex={0} onClick={() => setTab(k)} className={`cursor-pointer ${tab === k ? "font-semibold text-foreground underline underline-offset-4" : "text-muted"}`}>{l}</a>
-        ))}
-      </div>
+    <section id="demo" className="relative mx-auto flex h-full w-full max-w-[1500px] flex-col px-4 pt-2 sm:px-6">
+      {live && (
+        <a role="button" tabIndex={0} onClick={backToExample} onKeyDown={(e) => e.key === "Enter" && backToExample()} className="absolute left-4 top-1 z-10 cursor-pointer text-sm text-muted underline-offset-4 hover:text-foreground hover:underline sm:left-6">Back</a>
+      )}
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center lg:flex-row">
+        <div className={`${slot} hidden lg:flex ${hideSide("-translate-x-[120px]")}`} aria-hidden={live}>
+          <div className={ro}><Phone caption="Email" statusBg="#0f6cbd" light><Mail items={mail} links={links} initial={me.name[0]} /></Phone></div>
+        </div>
 
-      <div className="flex min-h-0 flex-1 items-center justify-center gap-6">
-        <div className={`${show("mail")} justify-center ${scale("mail")}`}>
-          <Phone caption="Email" statusBg="#0f6cbd" light><Mail items={showMail} links={links} initial={me.name[0]} /></Phone>
-        </div>
-        <div className={`${show("wa")} relative z-[5] justify-center ${scale("wa")}`}>
-          <Phone caption="WhatsApp" statusBg="#f6f6f6">
-            <WhatsApp title="The Anchor staff" subtitle={memberNames} msgs={showWa} draft={waDraft} setDraft={setWaDraft} onSend={sendWa} hint={waHint} hintOk={waOk} inputRef={waInput} quote={quote} setQuote={setQuote} readOnly={playing} busy={busy === "wa"} focusId={target?.id} focusReq={demoReq} />
-          </Phone>
-        </div>
-        <div className={`${show("im")} justify-center ${scale("im")}`}>
-          <Phone caption="Text" statusBg="#f6f6f6">
-            <Messages msgs={showIm} draft={playing ? replay.imDraft : imDraft} setDraft={setImDraft} onSend={sendIm} hint={imHint} inputRef={imInput} typing={playing ? replay.typing : busy === "im"} readOnly={playing} />
-          </Phone>
-        </div>
-      </div>
-
-      <div className="flex min-h-[84px] shrink-0 flex-col items-center justify-center gap-1.5 pb-1 pt-1 text-sm text-muted">
-        {playing ? (
-          <p className="text-[15px]">
-            <span className="text-foreground">{replay.caption}</span>
-            <a role="button" tabIndex={0} className={`ml-3 ${lk}`} onClick={(e) => { e.stopPropagation(); stop(); }}>Skip</a>
-          </p>
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-              <label className="text-[13px]">
-                You are{" "}
-                <select value={personId} onChange={(e) => { setPersonId(e.target.value); clearUi(); }} className="cursor-pointer appearance-none bg-transparent text-foreground outline-none">
-                  {staff.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                </select>{" "}
-                <span aria-hidden>▾</span>
-              </label>
-              <button type="button" onClick={() => void tryDemo()} className="rounded-full bg-accent px-6 py-2.5 text-[15px] font-semibold text-black transition hover:brightness-95">Try the live demo</button>
-              <span className="flex gap-3 text-[13px]">
-                <a role="button" tabIndex={0} className={lk} onClick={(e) => { e.stopPropagation(); setHelper(false); play(); }}>Replay</a>
-                {!isPrivate && <a role="button" tabIndex={0} className={lk} onClick={(e) => { e.stopPropagation(); stop(); clearUi(); void onReset(); }}>{resetting ? "Resetting..." : "Reset"}</a>}
-              </span>
+        <div className={`${slot} relative z-[5] flex ${live ? "px-4 lg:px-8" : "px-0 lg:px-9"}`}>
+          {live ? (
+            <Phone caption="" statusBg="#f6f6f6">
+              <WhatsApp contact title="Covered" subtitle="online" msgs={chat} draft="" setDraft={noop} onSend={(t) => void sendChat(t)} hint={hint} inputRef={liveInput} quote={null} setQuote={noop} readOnly={false} busy={busy} typing={busy} focusReq={0} actions={offer ? { id: offer.id, onAnswer: (y) => void answer(y) } : null} />
+            </Phone>
+          ) : (
+            <div className={ro}>
+              <Phone caption="WhatsApp" statusBg="#f6f6f6">
+                <WhatsApp title="The Anchor staff" subtitle={memberNames} msgs={wa} draft="" setDraft={noop} onSend={noop} hint={null} inputRef={waInput} quote={null} setQuote={noop} readOnly busy={false} focusReq={0} />
+              </Phone>
             </div>
-            {helper && <p className="text-[12px]">Reply &quot;yes&quot;, &quot;no thanks&quot;, &quot;when?&quot; or &quot;I can do half&quot;.</p>}
-          </>
-        )}
+          )}
+        </div>
+
+        <div className={`${slot} hidden lg:flex ${hideSide("translate-x-[120px]")}`} aria-hidden={live}>
+          <div className={ro}><Phone caption="Text" statusBg="#f6f6f6"><Messages msgs={im} draft="" setDraft={noop} onSend={noop} hint={null} inputRef={imInput} typing={false} readOnly /></Phone></div>
+        </div>
+
+        <div className={`relative min-w-0 grow transition-all duration-500 ease-in-out ${live ? "max-h-[1400px] max-w-[1100px] opacity-100 lg:self-stretch" : "pointer-events-none max-h-0 max-w-0 translate-x-10 overflow-hidden opacity-0"}`}>
+          {live && (
+            <>
+              <div className="h-full overflow-x-auto lg:overflow-visible lg:pr-0">
+                <AppleCalendar shifts={shifts} staff={staff} personId={personId} weekStart={weekStart} links={links} httpsUrl={httpsUrl} />
+              </div>
+              {sheet && (
+                <div className="fixed inset-0 z-30 flex items-center justify-center bg-white/70 backdrop-blur-[2px] lg:absolute">
+                  <div role="dialog" aria-label="Subscribe to this calendar" className="bubble-in w-[min(340px,90vw)] rounded-2xl bg-white p-6 text-center shadow-[0_12px_40px_rgba(0,0,0,.16)] ring-1 ring-black/5">
+                    <h2 className="text-xl font-semibold text-foreground">Subscribe to this calendar</h2>
+                    <p className="mt-1 text-sm text-muted">It updates itself whenever the rota changes.</p>
+                    <div className="mt-5 flex flex-col gap-2.5">
+                      {([["Apple Calendar", links?.apple], ["Google Calendar", links?.google], ["Outlook", links?.outlook]] as const).map(([n, u]) => (
+                        <button key={n} type="button" onClick={() => choose(u)} className="cursor-pointer rounded-xl border border-black/10 py-3 text-[16px] font-medium text-foreground transition hover:bg-black/[0.04]">{n}</button>
+                      ))}
+                    </div>
+                    <a role="button" tabIndex={0} onClick={() => choose()} onKeyDown={(e) => e.key === "Enter" && choose()} className="mt-4 inline-block cursor-pointer text-sm text-muted underline-offset-4 hover:text-foreground hover:underline">Not now</a>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className={`flex shrink-0 items-center justify-center overflow-hidden transition-all duration-500 ${live ? "h-0 opacity-0" : "h-[72px] opacity-100"}`}>
+        <button type="button" tabIndex={live ? -1 : 0} onClick={() => void startLive()} className="cursor-pointer rounded-full bg-accent px-7 py-2.5 text-[15px] font-semibold text-black transition hover:brightness-95">Try it live</button>
       </div>
     </section>
   );
