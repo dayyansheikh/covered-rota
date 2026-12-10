@@ -1,7 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { buildIcs, type CalendarFeedRow } from "@/lib/ics";
 
-export const dynamic = "force-dynamic";
 
 export async function GET(
   _req: Request,

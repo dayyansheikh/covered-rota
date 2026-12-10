@@ -1,69 +1,155 @@
-import Image from "next/image";
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/lib/useAuth";
+import { Workspace } from "@/components/Workspace";
+import { AuthModal } from "@/components/AuthModal";
+import { ArrowIcon, GithubIcon } from "@/components/icons";
+
+const STEPS = [
+  "Staff reply in their own words",
+  "Covered builds the rota and fills gaps",
+  "Everyone's calendar stays live",
+];
 
 export default function Home() {
+  const { user, ready } = useAuth();
+  const [teamId, setTeamId] = useState<string | null>(null);
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [teamErr, setTeamErr] = useState<string | null>(null);
+  const [showAuth, setShowAuth] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const refetchRef = useRef<() => Promise<void>>(async () => {});
+  const userId = user?.id ?? null;
+
+  useEffect(() => {
+    if (!ready) return;
+    let active = true;
+    (async () => {
+      setTeamErr(null);
+      if (userId) {
+        const { data, error } = await supabase.rpc("create_my_team", { p_name: "My team" });
+        if (!active) return;
+        if (!error && data) {
+          setTeamId(data as string);
+          setIsPrivate(true);
+          setShowAuth(false);
+          return;
+        }
+      }
+      const { data, error } = await supabase.from("teams").select("id").eq("is_demo", true).limit(1).maybeSingle();
+      if (!active) return;
+      if (error || !data) {
+        setTeamErr(error?.message ?? "The sample team is missing.");
+        return;
+      }
+      setTeamId(data.id as string);
+      setIsPrivate(false);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [ready, userId]);
+
+  async function reset() {
+    setResetting(true);
+    await supabase.rpc("reset_demo");
+    await refetchRef.current();
+    setResetting(false);
+  }
+
+  function tryIt() {
+    document.getElementById("demo")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setTimeout(() => document.getElementById("composer-input")?.focus({ preventScroll: true }), 500);
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <div className="flex min-h-screen flex-col">
+      <header className="sticky top-0 z-30 border-b border-line bg-background/85 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-white">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h13" /><path d="m17 11 2 2 3-4" /></svg>
+              </span>
+              <span className="text-lg font-semibold tracking-tight">Covered</span>
+            </div>
+            <span className={`hidden rounded-full px-2.5 py-0.5 text-xs font-semibold sm:inline ${isPrivate ? "bg-brand-soft text-brand" : "bg-amber-100 text-amber-800"}`}>
+              {isPrivate ? "Private team" : "Sample data"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {!isPrivate && (
+              <button type="button" onClick={() => void reset()} disabled={resetting || !teamId} className="rounded-xl border border-line bg-white px-3 py-1.5 text-sm font-semibold transition hover:bg-zinc-50 active:scale-[0.97] disabled:opacity-50">
+                {resetting ? "Resetting..." : "Reset demo"}
+              </button>
+            )}
+            {user ? (
+              <>
+                <span className="hidden max-w-[160px] truncate text-sm text-zinc-600 md:inline">{user.email}</span>
+                <button type="button" onClick={() => void supabase.auth.signOut()} className="rounded-xl bg-foreground px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-zinc-700 active:scale-[0.97]">
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <button type="button" onClick={() => setShowAuth(true)} className="rounded-xl bg-foreground px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-zinc-700 active:scale-[0.97]">
+                Sign in
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-12 sm:px-6">
+        <section className="py-8 sm:py-10">
+          <h1 className="max-w-3xl text-3xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">
+            Ask for availability once. Covered builds the rota, fills the gaps and keeps everyone&apos;s calendar up to date.
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="mt-4 max-w-2xl text-base text-zinc-600 sm:text-lg">
+            Built for zero-hours teams. Staff reply on WhatsApp, iMessage, email or text, in plain words, and the rota writes itself.
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+          <ol className="mt-6 grid gap-3 sm:grid-cols-3">
+            {STEPS.map((s, i) => (
+              <li key={s} className="flex items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3 text-sm font-medium shadow-sm">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">{i + 1}</span>
+                {s}
+              </li>
+            ))}
+          </ol>
+          <button type="button" onClick={tryIt} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-brand/20 transition hover:bg-brand-dark active:scale-[0.97]">
+            Try it: reply as Noah <ArrowIcon />
+          </button>
+        </section>
+
+        {teamErr ? (
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">
+            <p className="font-semibold">Couldn&apos;t reach the sample team.</p>
+            <p className="mt-1">{teamErr}</p>
+            <button type="button" onClick={() => window.location.reload()} className="mt-3 rounded-xl bg-red-600 px-3.5 py-2 font-semibold text-white transition hover:bg-red-700 active:scale-[0.97]">Reload</button>
+          </div>
+        ) : teamId ? (
+          <Workspace key={teamId} teamId={teamId} registerRefetch={(fn) => { refetchRef.current = fn; }} />
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+            <div className="skeleton h-[520px] rounded-2xl" />
+            <div className="skeleton h-[520px] rounded-2xl" />
+          </div>
+        )}
       </main>
+
+      <footer className="border-t border-line bg-white/60">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 text-xs leading-relaxed text-zinc-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p className="max-w-3xl">
+            Sample team, invented names. In this demo the WhatsApp, iMessage, email and text channels are simulated in the page. The rota engine, database, live updates and calendar feed are real, running on Supabase (Auth, Postgres with row level security, Realtime, Storage).
+          </p>
+          <a href="https://github.com/dayyansheikh/covered-rota" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-foreground transition hover:text-brand">
+            <GithubIcon /> GitHub
+          </a>
+        </div>
+      </footer>
+
+      {showAuth && <AuthModal onClose={() => setShowAuth(false)} />}
     </div>
   );
 }
