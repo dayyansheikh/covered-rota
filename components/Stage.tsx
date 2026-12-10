@@ -212,7 +212,7 @@ export function Stage({
 
   const memberNames = ["Covered", ...staff.slice(0, 4).map((s) => firstName(s.name))].join(", ") + ", ...";
   const slot = "shrink-0 transition-all duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)]";
-  const hideSide = (dir: string) => (live ? `max-w-0 overflow-hidden px-0 opacity-0 pointer-events-none ${dir}` : "max-w-[420px] px-9 opacity-100");
+  const hideSide = (dir: string) => (live ? `!duration-[650ms] max-w-0 overflow-hidden px-0 opacity-0 pointer-events-none ${dir}` : "max-w-[420px] px-9 opacity-100");
   const ro = "pointer-events-none";
 
   return (
@@ -221,11 +221,21 @@ export function Stage({
         <a role="button" tabIndex={0} onClick={backToExample} onKeyDown={(e) => e.key === "Enter" && backToExample()} className="absolute left-4 top-1 z-10 cursor-pointer text-sm text-muted underline-offset-4 hover:text-foreground hover:underline sm:left-6">Back</a>
       )}
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center lg:flex-row">
+        <div className={`relative order-last min-w-0 grow lg:order-none transition-all duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${live ? "max-h-[1400px] max-w-[1100px] opacity-100 delay-[550ms] lg:self-stretch" : "pointer-events-none max-h-0 max-w-0 -translate-x-10 overflow-hidden opacity-0"}`}>
+          {live && (
+            <>
+              <div className="h-full overflow-x-auto lg:overflow-visible lg:pr-0">
+                <AppleCalendar shifts={shifts} staff={staff} personId={personId} weekStart={weekStart} links={links} httpsUrl={httpsUrl} />
+              </div>
+            </>
+          )}
+        </div>
+
         <div className={`${slot} hidden lg:flex ${hideSide("-translate-x-[120px]")}`} aria-hidden={live}>
           <div className={ro}><Phone caption="Email" statusBg="#0f6cbd" light><Mail items={mail} links={links} initial={me.name[0]} /></Phone></div>
         </div>
 
-        <div className={`${slot} relative z-[5] flex ${live ? "order-last " : ""}${live ? "px-4 lg:px-8" : "px-0 lg:px-9"}`}>
+        <div className={`${slot} relative z-[5] flex ${live ? "px-4 lg:px-8" : "px-0 lg:px-9"}`}>
           {live ? (
             <div style={{ zoom: phoneZoom }}><Phone caption="" statusBg="#f6f6f6">
               <WhatsApp contact title="Covered" subtitle="online" msgs={chat} draft="" setDraft={noop} onSend={(t) => void sendChat(t)} hint={hint} inputRef={liveInput} quote={null} setQuote={noop} readOnly={false} busy={busy} typing={busy} focusReq={0} actions={offer ? { id: offer.id, options: offer.options.map((o) => o.label), onPick: (i) => (offer.single ? void answerSingle(i === 0) : void answerDays(offer.options[i].days, offer.options[i].label)) } : null} link={subscribeMsgId ? { id: subscribeMsgId, label: "Subscribe to my calendar", onClick: () => { pulseBox(); setOpen(true); } } : null} />
@@ -242,16 +252,6 @@ export function Stage({
 
         <div className={`${slot} hidden lg:flex ${hideSide("translate-x-[120px]")}`} aria-hidden={live}>
           <div className={ro}><Phone caption="Text" statusBg="#f6f6f6"><Messages msgs={im} draft="" setDraft={noop} onSend={noop} hint={null} inputRef={imInput} typing={false} readOnly /></Phone></div>
-        </div>
-
-        <div className={`relative min-w-0 grow transition-all duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${live ? "max-h-[1400px] max-w-[1100px] opacity-100 delay-[250ms] lg:self-stretch" : "pointer-events-none max-h-0 max-w-0 translate-x-10 overflow-hidden opacity-0"}`}>
-          {live && (
-            <>
-              <div className="h-full overflow-x-auto lg:overflow-visible lg:pr-0">
-                <AppleCalendar shifts={shifts} staff={staff} personId={personId} weekStart={weekStart} links={links} httpsUrl={httpsUrl} />
-              </div>
-            </>
-          )}
         </div>
 
       </div>

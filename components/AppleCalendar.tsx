@@ -53,7 +53,10 @@ export function AppleCalendar({ shifts, staff, personId, weekStart }: { shifts: 
     if (seen !== null) {
       const old = new Set(seen.split(","));
       const added = mineKey.split(",").filter((id) => id && !old.has(id));
-      if (added.length) setFresh(added);
+      // Only an addition to a week that was already showing counts as an update;
+      // the demo's starting shifts arriving must not announce themselves.
+      const kept = mineKey.split(",").some((id) => id && old.has(id));
+      if (added.length && kept) setFresh(added);
     }
   }
   useEffect(() => {
