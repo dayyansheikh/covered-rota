@@ -35,13 +35,14 @@ export function routePrivate(
   const noDays = parsed.slots.length === 0;
   const base = { p_staff: meId, p_body: t, p_channel: "imessage" };
   const offer = shifts.find((s) => s.status === "offered" && s.offered_to === meId);
-  if (offer && noDays) {
-    if (YES.test(t)) return { name: "respond_offer", args: { ...base, p_shift: offer.id, p_yes: true } };
-    if (NO.test(t)) return { name: "respond_offer", args: { ...base, p_shift: offer.id, p_yes: false } };
-  }
+  // The confirmation is what the person has just been asked, so it wins over an older offer.
   if (proposals.some((p) => p.staff_id === meId) && noDays) {
     if (YES.test(t)) return { name: "confirm_availability", args: { ...base, p_yes: true } };
     if (NO.test(t)) return { name: "confirm_availability", args: { ...base, p_yes: false } };
+  }
+  if (offer && noDays) {
+    if (YES.test(t)) return { name: "respond_offer", args: { ...base, p_shift: offer.id, p_yes: true } };
+    if (NO.test(t)) return { name: "respond_offer", args: { ...base, p_shift: offer.id, p_yes: false } };
   }
   if (parsed.slots.length > 0) {
     return { name: "propose_availability", args: { ...base, p_slots: parsed.slots as AvailabilitySlot[] } };

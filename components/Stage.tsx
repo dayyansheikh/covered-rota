@@ -207,13 +207,13 @@ export function Stage({
       </div>
 
       <div className="flex items-center justify-center gap-4 lg:gap-0">
-        <div className={`${show("mail")} max-w-full origin-center transition duration-500 lg:-mr-6 ${scale("mail")}`}>
+        <div className={`${show("mail")} max-w-full origin-center transition duration-500 lg:mr-3 ${scale("mail")}`}>
           <div className="overflow-x-auto"><Mail items={showMail} links={links} /></div>
         </div>
         <div className={`${show("wa")} relative z-[5] max-w-full origin-center transition duration-500 ${scale("wa")}`}>
           <WhatsApp title="The Anchor staff" subtitle={memberNames} msgs={showWa} draft={waDraft} setDraft={setWaDraft} onSend={sendWa} hint={waHint} inputRef={waInput} quote={quote} setQuote={setQuote} readOnly={playing} busy={busy === "wa"} />
         </div>
-        <div className={`${show("im")} max-w-full origin-center transition duration-500 lg:-ml-6 ${scale("im")}`}>
+        <div className={`${show("im")} max-w-full origin-center transition duration-500 lg:ml-3 ${scale("im")}`}>
           <div className="overflow-x-auto"><Messages msgs={showIm} draft={playing ? replay.imDraft : imDraft} setDraft={setImDraft} onSend={sendIm} hint={imHint} inputRef={imInput} typing={playing ? replay.typing : busy === "im"} readOnly={playing} /></div>
         </div>
       </div>
