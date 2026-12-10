@@ -88,7 +88,7 @@ export default function Home() {
 
       <header className="flex shrink-0 flex-col items-center px-4 pb-2 pt-[clamp(1rem,4dvh,2.5rem)] text-center">
         <h1><Logo size="xl" small={mode === "live"} /></h1>
-        <p className={`overflow-hidden text-base text-muted transition-all duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:text-lg ${mode === "live" ? "mt-0 max-h-0 opacity-0" : "mt-2 max-h-10 opacity-100"}`}>Ask for availability once. The rota builds itself.</p>
+        <p className={`overflow-hidden text-base text-muted transition-all duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:text-lg ${mode === "live" ? "mt-0 max-h-0 opacity-0" : "mt-2 max-h-16 opacity-100"}`}>Ask for availability once. The rota builds itself and updates everyone&apos;s calendar.</p>
         <p className={`overflow-hidden text-[13px] leading-snug text-muted transition-all duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${mode === "live" ? "mt-1 max-h-6 opacity-100" : "mt-0 max-h-0 opacity-0"}`}>Covered messages you a shift. You reply. Your calendar updates itself.</p>
       </header>
 

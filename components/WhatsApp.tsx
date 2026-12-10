@@ -39,7 +39,7 @@ function Msg({ b, first, last, onReply, readOnly }: { b: Bubble; first: boolean;
   const start = useRef<number | null>(null);
   const sentinel = !b.mine && b.sender === "Covered";
   return (
-    <div className={`bubble-in flex items-end gap-1 px-2 ${b.mine ? "justify-end" : "justify-start"} ${first ? "mt-1.5" : ""}`} data-bid={b.id}>
+    <div className={`bubble-in flex items-end gap-1 px-2 ${b.mine ? "justify-end" : "justify-start"} ${first ? "mt-3" : "mt-2"}`} data-bid={b.id}>
       {!b.mine && <div className="w-7 shrink-0">{last && <Avatar name={b.sender} covered={sentinel} />}</div>}
       <div className="relative max-w-[78%]">
         {dx > 12 && (
