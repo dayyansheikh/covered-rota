@@ -212,7 +212,7 @@ export function Stage({
 
   const memberNames = ["Covered", ...staff.slice(0, 4).map((s) => firstName(s.name))].join(", ") + ", ...";
   const slot = "shrink-0 transition-all duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)]";
-  const hideSide = (dir: string) => (live ? `!duration-[650ms] max-w-0 overflow-hidden px-0 opacity-0 pointer-events-none ${dir}` : "max-w-[420px] px-9 opacity-100");
+  const hideSide = (dir: string) => (live ? `max-w-0 overflow-hidden px-0 opacity-0 pointer-events-none ${dir}` : "max-w-[420px] px-9 opacity-100");
   const ro = "pointer-events-none";
 
   return (
@@ -221,7 +221,7 @@ export function Stage({
         <a role="button" tabIndex={0} onClick={backToExample} onKeyDown={(e) => e.key === "Enter" && backToExample()} className="absolute left-4 top-1 z-10 cursor-pointer text-sm text-muted underline-offset-4 hover:text-foreground hover:underline sm:left-6">Back</a>
       )}
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center lg:flex-row">
-        <div className={`relative order-last min-w-0 grow lg:order-none transition-all duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${live ? "max-h-[1400px] max-w-[1100px] opacity-100 delay-[550ms] lg:self-stretch" : "pointer-events-none max-h-0 max-w-0 -translate-x-10 overflow-hidden opacity-0"}`}>
+        <div className={`relative order-last min-w-0 grow lg:order-none transition-all duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${live ? "max-h-[1400px] max-w-[1100px] opacity-100 delay-[380ms] lg:self-stretch" : "pointer-events-none max-h-0 max-w-0 -translate-x-10 overflow-hidden opacity-0"}`}>
           {live && (
             <>
               <div className="h-full overflow-x-auto lg:overflow-visible lg:pr-0">
@@ -231,7 +231,7 @@ export function Stage({
           )}
         </div>
 
-        <div className={`${slot} hidden lg:flex ${hideSide("-translate-x-[120px]")}`} aria-hidden={live}>
+        <div className={`${slot} hidden lg:flex ${hideSide("-translate-x-[120px]")}`} style={{ transitionDuration: live ? "320ms" : "900ms" }} aria-hidden={live}>
           <div className={ro}><Phone caption="Email" statusBg="#0f6cbd" light><Mail items={mail} links={links} initial={me.name[0]} /></Phone></div>
         </div>
 
@@ -250,7 +250,7 @@ export function Stage({
         </div>
 
 
-        <div className={`${slot} hidden lg:flex ${hideSide("translate-x-[120px]")}`} aria-hidden={live}>
+        <div className={`${slot} hidden lg:flex ${hideSide("translate-x-[120px]")}`} style={{ transitionDuration: live ? "320ms" : "900ms" }} aria-hidden={live}>
           <div className={ro}><Phone caption="Text" statusBg="#f6f6f6"><Messages msgs={im} draft="" setDraft={noop} onSend={noop} hint={null} inputRef={imInput} typing={false} readOnly /></Phone></div>
         </div>
 
