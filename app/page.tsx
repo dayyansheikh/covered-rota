@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/useAuth";
 import { Workspace } from "@/components/Workspace";
 import { AuthModal } from "@/components/AuthModal";
 import { Logo } from "@/components/Logo";
+import { IntroFilm } from "@/components/IntroFilm";
 
 export default function Home() {
   const { user, ready } = useAuth();
@@ -91,6 +92,7 @@ export default function Home() {
       </footer>
 
       {showAuth && <AuthModal onClose={() => setShowAuth(false)} />}
+      <IntroFilm />
     </div>
   );
 }
