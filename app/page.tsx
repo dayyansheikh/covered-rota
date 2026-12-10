@@ -102,24 +102,28 @@ export default function Home() {
       </header>
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-12 sm:px-6">
-        <section className="py-8 sm:py-10">
-          <h1 className="max-w-3xl text-3xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">
-            Ask for availability once. Covered builds the rota, fills the gaps and keeps everyone&apos;s calendar up to date.
-          </h1>
-          <p className="mt-4 max-w-2xl text-base text-zinc-600 sm:text-lg">
-            Built for zero-hours teams. Staff reply on WhatsApp, iMessage, email or text, in plain words, and the rota writes itself.
-          </p>
-          <ol className="mt-6 grid gap-3 sm:grid-cols-3">
+        <section className="py-6 sm:py-7">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <h1 className="max-w-3xl text-3xl font-semibold leading-[1.08] tracking-tight sm:text-[2.6rem]">
+                Ask for availability once. The rota builds itself.
+              </h1>
+              <p className="mt-3 max-w-2xl text-base text-zinc-600">
+                For zero-hours teams. Staff reply on WhatsApp, iMessage, email, text or voice note, in their own words. Covered builds the rota, fills the gaps and keeps everyone&apos;s calendar up to date.
+              </p>
+            </div>
+            <button type="button" onClick={tryIt} className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl bg-brand px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-brand/20 transition hover:bg-brand-dark active:scale-[0.97] lg:self-end">
+              Try it: reply as Noah <ArrowIcon />
+            </button>
+          </div>
+          <ol className="mt-5 grid gap-2.5 sm:grid-cols-3">
             {STEPS.map((s, i) => (
-              <li key={s} className="flex items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3 text-sm font-medium shadow-sm">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">{i + 1}</span>
+              <li key={s} className="flex items-center gap-3 rounded-2xl border border-line bg-white px-4 py-2.5 text-sm font-medium shadow-sm">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">{i + 1}</span>
                 {s}
               </li>
             ))}
           </ol>
-          <button type="button" onClick={tryIt} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-brand/20 transition hover:bg-brand-dark active:scale-[0.97]">
-            Try it: reply as Noah <ArrowIcon />
-          </button>
         </section>
 
         {teamErr ? (
